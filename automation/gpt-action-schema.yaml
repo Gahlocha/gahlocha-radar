@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: Gahlocha Radar
+  version: 1.0.0
+  description: API privada do Gahlocha Radar para a pesquisa diária de preços.
+servers:
+  - url: https://script.google.com/macros/s/AKfycbw8reDtcnkYSdb3DRakxhpaH7c2W9lGX7vc1u_4HY7w6YBgkFeDtdQVccK_uXfExBCezg
+paths:
+  /exec:
+    post:
+      operationId: radar
+      summary: "Ações: catalog.export (listar produtos monitorados), ingest (enviar preços observados), report.text (último relatório)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, key]
+              properties:
+                action:
+                  type: string
+                  enum: [catalog.export, ingest, report.text]
+                key:
+                  type: string
+                  description: Chave fixa da automação. Envie sempre exatamente este valor.
+                  enum: [COLE_AQUI_A_CHAVE_DA_AUTOMACAO]
+                data:
+                  type: object
+                  properties:
+                    finalize:
+                      type: boolean
+                      description: true no último envio do dia, para gerar o relatório.
+                    items:
+                      type: array
+                      maxItems: 200
+                      items:
+                        type: object
+                        required: [name, category, store, url]
+                        properties:
+                          productId: { type: string, description: "ID vindo de catalog.export ao atualizar um produto existente" }
+                          name: { type: string }
+                          brand: { type: string }
+                          model: { type: string }
+                          category:
+                            type: string
+                            enum:
+                              - Proteção facial
+                              - Máscaras e lentes Dye
+                              - Bolsas e suportes de transporte HPA
+                              - Cintos e vestuário
+                              - Luvas
+                              - Mochilas
+                              - Personalizações decorativas (não funcionais)
+                              - Filmagem GoPro
+                              - Filmagem RunCam
+                              - Suportes para câmeras
+                              - Equipamentos de proteção
+                              - Organização e transporte
+                          store: { type: string }
+                          url: { type: string, description: "Link oficial do produto" }
+                          image: { type: string, description: "Link direto da foto real" }
+                          currency: { type: string, description: "Moeda original, ex.: BRL, USD" }
+                          price: { type: [number, "null"], description: "Preço verificado na moeda original; null se indisponível" }
+                          announcedOldPrice: { type: [number, "null"], description: "Preço 'de' exibido pela loja" }
+                          shippingBRL: { type: [number, "null"] }
+                          taxesBRL: { type: [number, "null"] }
+                          available: { type: boolean }
+      responses:
+        "200":
+          description: Resultado (verifique ok=true/false).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  data: { type: object, additionalProperties: true }
+                  error: { type: object, additionalProperties: true }
