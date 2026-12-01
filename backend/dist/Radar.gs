@@ -925,6 +925,8 @@ function cat_meta() {
     version: APP.VERSION,
     cities: (function () { var c = {}; db_filter('Lojas', function (l) { return l.active && l.city; }).forEach(function (l) { c[l.city + (l.state ? ' / ' + l.state : '')] = 1; }); return Object.keys(c).sort(); })(),
     productsNeedApproval: cfg('productsNeedApproval') === 'true',
+    schedule: { searchHours: String(cfg('queueHours')).split(',').map(function (h) { return parseInt(h, 10); }).filter(function (h) { return h >= 0 && h < 24; }),
+      reportHour: parseInt(cfg('reportHour'), 10), queueEveryMin: 5, lastQueueTick: PropertiesService.getScriptProperties().getProperty('AQ_LAST_TICK') || '', timeZone: tz() },
     storesNeedApproval: cfg('storesNeedApproval') === 'true'
   };
 }
@@ -948,7 +950,7 @@ function cat_meta() {
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.4.0',
+  VERSION: '1.4.1',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,

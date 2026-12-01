@@ -6,8 +6,7 @@ import { priceChart } from './chart.js';
 
 const PLACEHOLDER = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#1d1628"/>' +
-  '<path d="M38 80l14-18 10 12 8-9 12 15z" fill="#3a2d52"/><circle cx="76" cy="44" r="8" fill="#3a2d52"/>' +
-  '<text x="60" y="104" font-family="sans-serif" font-size="9" fill="#7d6f96" text-anchor="middle">sem foto</text></svg>');
+  '<path d="M38 72l14-18 10 12 8-9 12 15z" fill="#3a2d52"/><circle cx="76" cy="36" r="8" fill="#3a2d52"/></svg>');
 
 export function productImage(p, cls = 'card-img') {
   const img = h('img', { class: cls, src: p.image || PLACEHOLDER, alt: p.image ? p.name : 'Produto sem foto cadastrada', loading: 'lazy', referrerpolicy: 'no-referrer', decoding: 'async' });

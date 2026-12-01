@@ -207,6 +207,8 @@ function cat_meta() {
     version: APP.VERSION,
     cities: (function () { var c = {}; db_filter('Lojas', function (l) { return l.active && l.city; }).forEach(function (l) { c[l.city + (l.state ? ' / ' + l.state : '')] = 1; }); return Object.keys(c).sort(); })(),
     productsNeedApproval: cfg('productsNeedApproval') === 'true',
+    schedule: { searchHours: String(cfg('queueHours')).split(',').map(function (h) { return parseInt(h, 10); }).filter(function (h) { return h >= 0 && h < 24; }),
+      reportHour: parseInt(cfg('reportHour'), 10), queueEveryMin: 5, lastQueueTick: PropertiesService.getScriptProperties().getProperty('AQ_LAST_TICK') || '', timeZone: tz() },
     storesNeedApproval: cfg('storesNeedApproval') === 'true'
   };
 }

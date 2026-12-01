@@ -38,3 +38,11 @@ test('CSV: aspas, ponto e vírgula e proteção contra fórmulas', () => {
   assert.deepEqual(parseCsv('name;price\n"Luva ""Pro""";10,5\n'), [{ name: 'Luva "Pro"', price: '10,5' }]);
   assert.equal(toCsv([['=HYPERLINK("x")', 'a,b', -5]]), `"'=HYPERLINK(""x"")","a,b",-5`);
 });
+
+test('cronômetro: próxima pesquisa nos horários configurados', async () => {
+  globalThis.document = globalThis.document || { createElementNS() {}, createElement() {} };
+  const { secondsUntil } = await import('../docs/js/countdown.js');
+  assert.deepEqual(secondsUntil([9, 12, 15], 'America/Sao_Paulo', { h: 8, m: 59, s: 0 }), { secs: 60, hour: 9 });
+  assert.deepEqual(secondsUntil([9, 12, 15], 'America/Sao_Paulo', { h: 12, m: 0, s: 0 }), { secs: 3 * 3600, hour: 15 });
+  assert.deepEqual(secondsUntil([9, 12, 15], 'America/Sao_Paulo', { h: 23, m: 0, s: 0 }), { secs: 10 * 3600, hour: 9 });
+});

@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { productGrid, refreshButton } from '../components.js';
 import { state } from '../state.js';
 import { banner } from '../logo.js';
+import { updateCountdown } from '../countdown.js';
 
 export async function dashboardView(root) {
   clear(root, spinner());
@@ -14,7 +15,7 @@ export async function dashboardView(root) {
     h('header', { class: 'page-head' },
       h('div', {}, h('h1', {}, `Olá, ${(state.user.name || state.user.username).split(' ')[0]}`),
         h('p', { class: 'muted' }, icon('clock', 14), ' Última atualização: ', h('strong', {}, k.lastUpdate ? `${dateTime(k.lastUpdate)} (${ago(k.lastUpdate)})` : 'ainda não houve pesquisa'))),
-      h('div', { class: 'head-actions' }, refreshButton(() => dashboardView(root)), h('a', { class: 'btn btn-ghost', href: '#/relatorio' }, icon('report', 16), ' Relatório do dia'))),
+      h('div', { class: 'head-actions' }, updateCountdown(), refreshButton(() => dashboardView(root)), h('a', { class: 'btn btn-ghost', href: '#/relatorio' }, icon('report', 16), ' Relatório do dia'))),
     h('section', { class: 'kpis' },
       tile('Monitorados', k.total, 'box', '#/catalogo'),
       tile('Novos hoje', k.newToday, 'plus', '#/catalogo?newToday=1'),
