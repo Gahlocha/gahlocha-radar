@@ -40,6 +40,7 @@ function shell() {
     h('a', { class: 'icon-btn', href: '#/relatorio', 'aria-label': 'Relatório do dia' }, icon('report', 20)));
   const main = h('main', { class: 'content', id: 'main', tabindex: '-1' });
   const bottom = nav('bottom-nav', ['', 'catalogo', 'novo', 'favoritos', 'preferencias']);
+  app.classList.add('with-shell');
   clear(app, h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Pular para o conteúdo'), side, h('div', { class: 'page' }, top, main), bottom);
   return main;
 }
@@ -64,6 +65,7 @@ async function route() {
 
 async function start() {
   main = null;
+  app.classList.remove('with-shell');
   if (!session.token) { authView(app, { onLogin: afterLogin }); return; }
   clear(app, h('div', { class: 'boot' }, logo(64), spinner('Conectando ao Radar…')));
   try {
@@ -83,6 +85,7 @@ session.onExpire((msg, code) => {
   if (code === 'must_change_password') { start(); return; }
   toast(msg || 'Sessão expirada', 'error');
   state.user = null;
+  main = null; app.classList.remove('with-shell');
   authView(app, { onLogin: afterLogin });
 });
 

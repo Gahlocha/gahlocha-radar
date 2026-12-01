@@ -81,7 +81,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
 }
 
 @media (min-width: 960px) {
-  #app { display: grid; grid-template-columns: 248px 1fr; }
+  #app.with-shell { display: grid; grid-template-columns: 248px 1fr; }
   .sidebar {
     display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; height: 100vh; padding: 20px 14px;
     background: var(--bg-2); border-right: 1px solid var(--border);
@@ -171,7 +171,8 @@ input[type=file] { min-height: auto; padding: 8px; margin-bottom: 8px; }
 .chip { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--surface-3); color: #cbbfe3; font-size: .72rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 .tabs { display: flex; gap: 4px; padding: 4px; margin: 16px 0 14px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; }
-.tabs.center { margin-top: 0; }
+.tabs.center { margin-top: 0; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
 .tabs button { flex: 1; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; font-size: .88rem; cursor: pointer; white-space: nowrap; }
 .tabs button.active { background: var(--surface-3); color: var(--text); }
 
