@@ -155,7 +155,11 @@ function setup_migrateLegacy() {
     var hn = values[0].map(norm);
     // Aba de solicitações do protótipo antigo: não são produtos observados, fica intacta.
     if (norm(name) === 'solicitacoes' || (hn.indexOf('status') >= 0 && hn.indexOf('preco') < 0 && hn.indexOf('preco em reais') < 0)) { out.push({ sheet: name, skipped: 'Aba de solicitações antiga (preservada)' }); return; }
-    if (hn.indexOf('nao tenho interesse') >= 0) { out.push(setup_migrateLegacyPrefs(name, values, hn)); return; }
+    if (hn.indexOf('nao tenho interesse') >= 0) {
+      // Aplica só uma vez: depois disso o usuário controla as próprias preferências pelo Radar.
+      if (props.getProperty('LEGACY_PREFS_DONE:' + name)) { out.push({ sheet: name, note: 'Preferências antigas já aplicadas' }); return; }
+      out.push(setup_migrateLegacyPrefs(name, values, hn)); props.setProperty('LEGACY_PREFS_DONE:' + name, nowIso()); return;
+    }
     var map = setup_mapHeaders(values[0]);
     if (map.name === undefined || (map.url === undefined && map.price === undefined)) { out.push({ sheet: name, skipped: 'Cabeçalhos não reconhecidos' }); return; }
     var doneKey = 'LEGACY_DONE:' + name;
