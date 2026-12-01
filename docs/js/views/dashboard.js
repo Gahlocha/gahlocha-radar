@@ -2,6 +2,7 @@ import { h, clear, icon, dateTime, ago, spinner, empty } from '../util.js';
 import { api } from '../api.js';
 import { productGrid } from '../components.js';
 import { state } from '../state.js';
+import { banner } from '../logo.js';
 
 export async function dashboardView(root) {
   clear(root, spinner());
@@ -9,6 +10,7 @@ export async function dashboardView(root) {
   const k = d.kpis;
   const tile = (label, value, ic, link, cls = '') => h('a', { class: 'kpi ' + cls, href: link }, h('span', { class: 'kpi-ico' }, icon(ic, 18)), h('strong', {}, String(value)), h('span', {}, label));
   clear(root,
+    h('div', { class: 'hero' }, banner('banner banner-hero')),
     h('header', { class: 'page-head' },
       h('div', {}, h('h1', {}, `Olá, ${(state.user.name || state.user.username).split(' ')[0]}`),
         h('p', { class: 'muted' }, icon('clock', 14), ' Última atualização: ', h('strong', {}, k.lastUpdate ? `${dateTime(k.lastUpdate)} (${ago(k.lastUpdate)})` : 'ainda não houve pesquisa'))),

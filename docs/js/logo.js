@@ -12,3 +12,9 @@ export function logo(size = 32) {
     h('circle', { cx: 33, cy: 21, r: 2.2, fill: '#3ddc84' }),
     h('path', { d: 'M15 19l4 2M33 19l-4 2', stroke: '#ff4d6d', 'stroke-width': 2, 'stroke-linecap': 'round' }));
 }
+
+/** Banner oficial do Radar (imagem fornecida pelo dono do projeto). */
+export function banner(cls = 'banner') {
+  return h('img', { class: cls, src: 'img/banner-1200.webp', srcset: 'img/banner-700.webp 700w, img/banner-1200.webp 1200w',
+    sizes: '(max-width: 700px) 100vw, 700px', alt: 'Radar Gahlocha — monitor de preços', width: 1200, height: 400, decoding: 'async' });
+}

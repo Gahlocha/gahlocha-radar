@@ -344,3 +344,11 @@ a.kpi:hover { border-color: var(--purple-2); transform: translateY(-1px); }
 .boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 10px; }
 .logo { flex-shrink: 0; }
 .admin-tabs { margin-top: 0; }
+
+/* ---------- Banner ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.banner { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: contain; filter: drop-shadow(0 6px 24px rgba(160, 90, 255, .35)); }
+.banner-auth { max-width: 460px; }
+.hero { margin: -4px 0 6px; display: flex; justify-content: center; }
+.banner-hero { max-width: 620px; }
+@media (min-width: 960px) { .hero { justify-content: flex-start; } .banner-hero { max-width: 520px; } }
