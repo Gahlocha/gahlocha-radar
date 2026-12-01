@@ -37,7 +37,12 @@ export function updateCountdown() {
     const n = secondsUntil(sc.searchHours, tz);
     if (!n) { big.textContent = '—'; return; }
     big.textContent = fmt(n.secs);
-    label.textContent = `Próxima pesquisa · ${String(n.hour).padStart(2, '0')}h`;
+    const when = new Date(Date.now() + n.secs * 1000);
+    const dia = new Intl.DateTimeFormat('pt-BR', { timeZone: tz, weekday: 'short', day: '2-digit', month: '2-digit' }).format(when).replace('.', '');
+    const hoje = new Intl.DateTimeFormat('pt-BR', { timeZone: tz, day: '2-digit', month: '2-digit' }).format(new Date());
+    const diaNum = new Intl.DateTimeFormat('pt-BR', { timeZone: tz, day: '2-digit', month: '2-digit' }).format(when);
+    label.textContent = `Próxima pesquisa · ${diaNum === hoje ? 'hoje, ' + diaNum : dia} às ${String(n.hour).padStart(2, '0')}:00`;
+    box.title = `Próxima atualização: ${dia} às ${String(n.hour).padStart(2, '0')}:00 (horário de Brasília)`;
     // anel: fração do intervalo entre a pesquisa anterior e a próxima
     const hrs = sc.searchHours.slice().sort((a, b) => a - b);
     const idx = hrs.indexOf(n.hour);

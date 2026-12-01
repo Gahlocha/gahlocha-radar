@@ -485,7 +485,7 @@ body::after {
 .cd-track { fill: none; stroke: rgba(163, 123, 255, .18); stroke-width: 4; }
 .cd-bar { fill: none; stroke: var(--purple-2); stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 1s linear; filter: drop-shadow(0 0 4px rgba(163, 123, 255, .9)); }
 .cd-text { display: grid; line-height: 1.15; }
-.cd-label { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.cd-label { font-size: .72rem; color: #cbbfe3; letter-spacing: .02em; }
 .cd-time { font-size: 1.25rem; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .cd-sub { font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .countdown.soon { border-color: rgba(61, 220, 132, .55); }
