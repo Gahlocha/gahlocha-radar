@@ -6,7 +6,7 @@ info:
     Endpoint usado pela automação (ex.: GPT com Actions) para enviar preços observados.
     Todas as chamadas são POST para a URL do App da Web do Apps Script, com corpo JSON e a chave INGEST_KEY.
 servers:
-  - url: https://script.google.com/macros/s/COLE_O_ID_DA_IMPLANTACAO
+  - url: https://script.google.com/macros/s/AKfycbw8reDtcnkYSdb3DRakxhpaH7c2W9lGX7vc1u_4HY7w6YBgkFeDtdQVccK_uXfExBCezg
 paths:
   /exec:
     post:
