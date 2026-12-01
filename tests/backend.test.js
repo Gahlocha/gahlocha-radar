@@ -346,3 +346,18 @@ test('migração da planilha real (Historico_GPTAirsoft: Página1 + Preferência
   const ignored = rt.call('products.list', { ignoredOnly: true }, rt.admin).data.items.map((p) => p.name);
   assert.deepEqual(ignored, ['Cinto BDU 45 mm Bélica']);
 });
+
+test('chave da automação gerada no setup e visível só para admin', () => {
+  const rt = createRuntime({ properties: { BOOTSTRAP_ADMIN_USER: 'admin', BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PW } });
+  rt.ctx.setup();
+  assert.ok(rt.props.INGEST_KEY.length >= 40);
+  let tok = rt.call('auth.login', { username: 'admin', password: ADMIN_PW }).data.token;
+  rt.call('auth.changePassword', { current: ADMIN_PW, newPassword: 'Admin99999' }, tok);
+  tok = rt.call('auth.login', { username: 'admin', password: 'Admin99999' }).data.token;
+  const k = rt.call('admin.ingestKey', {}, tok).data.key;
+  assert.equal(k, rt.props.INGEST_KEY);
+  assert.ok(rt.call('ingest', { items: [] }, null, k).ok);
+  const k2 = rt.call('admin.ingestKey', { rotate: true }, tok).data.key;
+  assert.notEqual(k2, k);
+  assert.equal(rt.call('ingest', { items: [] }, null, k).error.code, 'auth');
+});

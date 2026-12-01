@@ -325,3 +325,12 @@ function adm_import(ctx, data) {
   auth_requireRole(ctx, 'admin');
   return ing_batch(data.items, 'importacao', ctx.user);
 }
+
+/** Mostra (ou gera nova) chave da automação. Somente administradores; fica registrado no log. */
+function adm_ingestKey(ctx, data) {
+  auth_requireRole(ctx, 'admin');
+  var props = PropertiesService.getScriptProperties();
+  if (data && data.rotate || !props.getProperty('INGEST_KEY')) props.setProperty('INGEST_KEY', sec_token());
+  logAction(ctx.user, data && data.rotate ? 'ingest_key_rotated' : 'ingest_key_viewed', '');
+  return { key: props.getProperty('INGEST_KEY') };
+}

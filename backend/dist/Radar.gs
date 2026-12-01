@@ -330,6 +330,15 @@ function adm_import(ctx, data) {
   return ing_batch(data.items, 'importacao', ctx.user);
 }
 
+/** Mostra (ou gera nova) chave da automação. Somente administradores; fica registrado no log. */
+function adm_ingestKey(ctx, data) {
+  auth_requireRole(ctx, 'admin');
+  var props = PropertiesService.getScriptProperties();
+  if (data && data.rotate || !props.getProperty('INGEST_KEY')) props.setProperty('INGEST_KEY', sec_token());
+  logAction(ctx.user, data && data.rotate ? 'ingest_key_rotated' : 'ingest_key_viewed', '');
+  return { key: props.getProperty('INGEST_KEY') };
+}
+
 
 /* ======================= Api.gs ======================= */
 
@@ -397,6 +406,7 @@ var ROUTES = {
   'admin.export':         { level: 'admin', fn: function (c, d) { return adm_export(c, d); } },
   'admin.import':         { level: 'admin', fn: function (c, d) { return adm_import(c, d); } },
   'admin.runReport':      { level: 'admin', fn: function (c) { var r = rep_dailyJob(); return { recipients: r.recipients, text: rep_text(Object.assign({ priceAlerts: [] }, r.content)) }; } },
+  'admin.ingestKey':      { level: 'admin', fn: function (c, d) { return adm_ingestKey(c, d); } },
   'admin.migrate':        { level: 'admin', fn: function (c) { var r = setup_migrateLegacy(); logAction(c.user, 'migrate_run', r); return r; } }
 };
 
@@ -1733,6 +1743,8 @@ function setup() {
   var report = setup_ensureSchema();
   setup_seed();
   report.admin = setup_bootstrapAdmin();
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('INGEST_KEY')) { props.setProperty('INGEST_KEY', sec_token()); report.ingestKey = 'Gerada automaticamente (veja em Admin → Alertas e config.)'; }
   report.migration = setup_migrateLegacy();
   try { report.trigger = rep_installTrigger(); int_installTrigger(); } catch (e) { report.trigger = 'Não instalado: ' + e; }
   Logger.log(JSON.stringify(report, null, 2));

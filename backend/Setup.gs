@@ -10,6 +10,8 @@ function setup() {
   var report = setup_ensureSchema();
   setup_seed();
   report.admin = setup_bootstrapAdmin();
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('INGEST_KEY')) { props.setProperty('INGEST_KEY', sec_token()); report.ingestKey = 'Gerada automaticamente (veja em Admin → Alertas e config.)'; }
   report.migration = setup_migrateLegacy();
   try { report.trigger = rep_installTrigger(); int_installTrigger(); } catch (e) { report.trigger = 'Não instalado: ' + e; }
   Logger.log(JSON.stringify(report, null, 2));

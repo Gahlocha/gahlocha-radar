@@ -62,6 +62,7 @@ var ROUTES = {
   'admin.export':         { level: 'admin', fn: function (c, d) { return adm_export(c, d); } },
   'admin.import':         { level: 'admin', fn: function (c, d) { return adm_import(c, d); } },
   'admin.runReport':      { level: 'admin', fn: function (c) { var r = rep_dailyJob(); return { recipients: r.recipients, text: rep_text(Object.assign({ priceAlerts: [] }, r.content)) }; } },
+  'admin.ingestKey':      { level: 'admin', fn: function (c, d) { return adm_ingestKey(c, d); } },
   'admin.migrate':        { level: 'admin', fn: function (c) { var r = setup_migrateLegacy(); logAction(c.user, 'migrate_run', r); return r; } }
 };
 

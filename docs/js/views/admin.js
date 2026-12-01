@@ -238,7 +238,18 @@ async function configTab(el) {
         { name: 'blockedTerms', label: 'Termos bloqueados (fora do escopo)', type: 'textarea', rows: 5, max: 4000, value: c.blockedTerms, hint: 'Separados por vírgula. Itens com esses termos são rejeitados.' },
         { name: 'fxFallbackApi', label: 'API de cotação', type: 'url', value: c.fxFallbackApi, max: 300 }
       ], { onSubmit: async (d) => { d.allowSelfServiceReset = String(d.allowSelfServiceReset); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
-      h('p', { class: 'small ' + (c._ingestKeyConfigured ? 'good' : 'bad') }, c._ingestKeyConfigured ? '✓ Chave da automação (INGEST_KEY) configurada.' : '✗ Defina INGEST_KEY nas Propriedades do Script para a automação diária.'))),
+      h('p', { class: 'small ' + (c._ingestKeyConfigured ? 'good' : 'bad') }, c._ingestKeyConfigured ? '✓ Chave da automação configurada.' : '✗ Chave da automação ainda não gerada.'),
+      (() => {
+        const box = h('pre', { class: 'code-box', hidden: true });
+        const show = async (rotate) => {
+          if (rotate && !(await confirmBox('Gerar uma nova chave? A automação atual para de funcionar até receber a nova.', { danger: true, okLabel: 'Gerar nova' }))) return;
+          const r = await api('admin.ingestKey', { rotate }); box.hidden = false; box.textContent = r.key;
+        };
+        return h('div', {}, h('div', { class: 'form-actions' },
+          h('button', { class: 'btn btn-sm', onclick: () => show(false).catch((e) => toast(e.message, 'error')) }, 'Mostrar chave da automação'),
+          h('button', { class: 'btn btn-sm btn-danger', onclick: () => show(true).catch((e) => toast(e.message, 'error')) }, 'Gerar nova chave')), box,
+          h('p', { class: 'muted small' }, 'Use essa chave só nas instruções privadas do seu GPT. Nunca publique.'));
+      })())),
     out);
 }
 
