@@ -1865,6 +1865,8 @@ function setup_migrateLegacy() {
     if (lastRow < 2 || !lastCol) return;
     var values = sh.getRange(1, 1, lastRow, lastCol).getValues();
     var hn = values[0].map(norm);
+    // Aba de solicitações do protótipo antigo: não são produtos observados, fica intacta.
+    if (norm(name) === 'solicitacoes' || (hn.indexOf('status') >= 0 && hn.indexOf('preco') < 0 && hn.indexOf('preco em reais') < 0)) { out.push({ sheet: name, skipped: 'Aba de solicitações antiga (preservada)' }); return; }
     if (hn.indexOf('nao tenho interesse') >= 0) { out.push(setup_migrateLegacyPrefs(name, values, hn)); return; }
     var map = setup_mapHeaders(values[0]);
     if (map.name === undefined || (map.url === undefined && map.price === undefined)) { out.push({ sheet: name, skipped: 'Cabeçalhos não reconhecidos' }); return; }
