@@ -1,6 +1,6 @@
 import { h, clear, form, toast } from '../util.js';
 import { api, session } from '../api.js';
-import { logo, banner } from '../logo.js';
+import { logo, logoBig } from '../logo.js';
 
 export function authView(root, { onLogin }) {
   const panel = h('div', { class: 'auth-panel' });
@@ -58,7 +58,7 @@ export function authView(root, { onLogin }) {
     clear(body, views[k]());
   }
   Object.keys(labels).forEach((k) => tabs.appendChild(h('button', { role: 'tab', dataset: { k }, onclick: () => show(k) }, labels[k])));
-  clear(root, h('div', { class: 'radar-sweep', 'aria-hidden': 'true' }), h('main', { class: 'auth' }, h('div', { class: 'auth-brand' }, banner('banner banner-auth'), h('h1', { class: 'sr-only' }, 'Gahlocha Radar'),
+  clear(root, h('div', { class: 'radar-sweep', 'aria-hidden': 'true' }), h('main', { class: 'auth' }, h('div', { class: 'auth-brand' }, logoBig('logo-big'), h('h1', { class: 'sr-only' }, 'Gahlocha Radar'),
     h('p', { class: 'muted' }, 'Monitoramento inteligente de preços de acessórios')), clear(panel, tabs, body)));
   show('login');
 }

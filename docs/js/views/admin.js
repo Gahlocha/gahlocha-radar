@@ -155,6 +155,7 @@ async function entityTab(el, entity) {
     Marcas: (r) => [{ name: 'name', label: 'Nome', required: true, value: r.name }, { name: 'active', label: 'Ativa', type: 'checkbox', value: r.active !== false }],
     Lojas: (r) => [{ name: 'name', label: 'Nome', required: true, value: r.name }, { name: 'url', label: 'Site', type: 'url', value: r.url },
       { name: 'country', label: 'País (2 letras)', value: r.country, max: 2 }, { name: 'currency', label: 'Moeda', value: r.currency || 'BRL', max: 3 },
+      { name: 'physical', label: 'Loja física', type: 'checkbox', value: !!r.physical }, { name: 'city', label: 'Cidade', value: r.city, max: 60 }, { name: 'state', label: 'UF', value: r.state, max: 2 },
       { name: 'adapter', label: 'Integração', type: 'select', value: r.adapter || 'manual', options: [['manual', 'Manual / automação'], ['mercadolivre', 'API oficial Mercado Livre']] },
       { name: 'notes', label: 'Observações', type: 'textarea', value: r.notes }, { name: 'active', label: 'Ativa', type: 'checkbox', value: r.active !== false }]
   }[entity];
@@ -172,7 +173,7 @@ async function entityTab(el, entity) {
     h('button', { class: 'btn btn-primary', onclick: () => edit() }, icon('plus', 16), ' Adicionar')),
   h('ul', { class: 'list' }, rows.sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(b.name)).map((r) => h('li', { class: 'list-item' },
     h('div', { class: 'grow' }, h('strong', {}, r.name), ' ', r.active ? null : pill('archived'),
-      entity === 'Lojas' ? h('div', { class: 'muted small' }, [r.country, r.currency, r.adapter].filter(Boolean).join(' · ')) : null),
+      entity === 'Lojas' ? h('div', { class: 'muted small' }, [r.physical ? '🏬 física' : '', r.city, r.state, r.country, r.currency, r.adapter, r.addedBy ? '@' + r.addedBy : ''].filter(Boolean).join(' · ')) : null),
     h('button', { class: 'btn btn-sm', onclick: () => edit(r) }, 'Editar')))));
 }
 
@@ -243,10 +244,12 @@ async function configTab(el) {
       h('section', { class: 'panel' }, h('h2', {}, 'Segurança e escopo'), form([
         { name: 'sessionHours', label: 'Duração da sessão (horas)', type: 'number', value: c.sessionHours },
         { name: 'pbkdf2Iterations', label: 'Iterações PBKDF2', type: 'number', value: c.pbkdf2Iterations, hint: 'Novas senhas usam este valor. Entre 5.000 e 200.000.' },
+        { name: 'productsNeedApproval', label: 'Produtos adicionados por usuários precisam de aprovação', type: 'checkbox', value: c.productsNeedApproval === 'true' },
+        { name: 'storesNeedApproval', label: 'Lojas adicionadas por usuários precisam de aprovação', type: 'checkbox', value: c.storesNeedApproval === 'true' },
         { name: 'allowSelfServiceReset', label: 'Permitir redefinição por e-mail', type: 'checkbox', value: c.allowSelfServiceReset === 'true' },
         { name: 'blockedTerms', label: 'Termos bloqueados (fora do escopo)', type: 'textarea', rows: 5, max: 4000, value: c.blockedTerms, hint: 'Separados por vírgula. Itens com esses termos são rejeitados.' },
         { name: 'fxFallbackApi', label: 'API de cotação', type: 'url', value: c.fxFallbackApi, max: 300 }
-      ], { onSubmit: async (d) => { d.allowSelfServiceReset = String(d.allowSelfServiceReset); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
+      ], { onSubmit: async (d) => { d.allowSelfServiceReset = String(d.allowSelfServiceReset); d.productsNeedApproval = String(d.productsNeedApproval); d.storesNeedApproval = String(d.storesNeedApproval); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
       h('p', { class: 'small ' + (c._ingestKeyConfigured ? 'good' : 'bad') }, c._ingestKeyConfigured ? '✓ Chave da automação configurada.' : '✗ Chave da automação ainda não gerada.'),
       (() => {
         const box = h('pre', { class: 'code-box', hidden: true });

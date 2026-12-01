@@ -3,34 +3,63 @@ import { api, session } from '../api.js';
 import { state } from '../state.js';
 import { productImage } from '../components.js';
 
-/* ---------- + Novo produto (solicitação) ---------- */
+/* ---------- + Novo produto ---------- */
 export async function newProductView(root) {
   const mine = h('div', {}, spinner());
-  const status = { pending: 'Em análise', approved: 'Aprovada', rejected: 'Recusada' };
+  const status = { pending: 'Em análise', approved: 'Adicionado', rejected: 'Recusado' };
+  const direct = !state.meta.productsNeedApproval || state.isRole('curator');
   const loadMine = async () => {
     const list = await api('requests.mine');
-    clear(mine, list.length ? h('ul', { class: 'list' }, list.map((r) => h('li', { class: 'list-item' },
-      h('div', {}, h('strong', {}, r.name), h('div', { class: 'muted small' }, `${r.category} · ${dateTime(r.createdAt)}`, r.reviewNote ? ` · “${r.reviewNote}”` : '')),
-      h('span', { class: `status status-${r.status}` }, status[r.status] || r.status)))) : empty('Você ainda não enviou solicitações.'));
+    clear(mine, list.length ? h('ul', { class: 'list' }, list.slice(0, 30).map((r) => h('li', { class: 'list-item' },
+      h('div', { class: 'grow' }, h('strong', {}, r.name), h('div', { class: 'muted small' }, `${r.category} · ${dateTime(r.createdAt)}`, r.reviewNote ? ` · “${r.reviewNote}”` : '')),
+      r.productId ? h('a', { class: 'icon-btn', href: `#/produto/${encodeURIComponent(r.productId)}`, 'aria-label': 'Ver produto' }, icon('grid', 16)) : null,
+      h('span', { class: `status status-${r.status}` }, status[r.status] || r.status)))) : empty('Você ainda não adicionou produtos.'));
   };
+  const catOptions = [['', 'Detectar automaticamente'], ...state.meta.categories];
+
+  // Modo rápido: colar links
+  const results = h('div');
+  const quick = form([
+    { name: 'urls', label: 'Cole os links dos produtos (um por linha)', type: 'textarea', rows: 5, max: 6000, required: true },
+    { name: 'category', label: 'Categoria', type: 'select', options: catOptions }
+  ], {
+    submitLabel: 'Adicionar',
+    onSubmit: async (d, f) => {
+      const r = await api('requests.quickAdd', d);
+      const label = { added: 'Adicionado', requested: 'Enviado para análise', exists: 'Já monitorado', error: 'Erro' };
+      clear(results, h('ul', { class: 'list dense' }, r.results.map((x) => h('li', { class: 'list-item' },
+        h('div', { class: 'grow' }, h('strong', {}, x.name || x.url), h('div', { class: 'muted small break' }, x.message || x.category || x.url)),
+        x.productId ? h('a', { class: 'icon-btn', href: `#/produto/${encodeURIComponent(x.productId)}`, 'aria-label': 'Ver produto' }, icon('grid', 16)) : null,
+        h('span', { class: `status status-${x.status === 'error' ? 'rejected' : x.status === 'exists' ? 'pending' : 'approved'}` }, label[x.status])))));
+      const ok = r.results.filter((x) => x.status === 'added' || x.status === 'requested').length;
+      if (ok) { toast(`${ok} produto(s) ${direct ? 'adicionado(s)' : 'enviado(s)'}!`, 'ok'); f.elements.urls.value = ''; loadMine(); }
+    }
+  });
+  const full = form([
+    { name: 'name', label: 'Nome', required: true, max: 200 },
+    { name: 'category', label: 'Categoria', type: 'select', required: true, options: [['', 'Selecione…'], ...state.meta.categories] },
+    { name: 'url', label: 'Link do produto', type: 'url', max: 2000, placeholder: 'https://' },
+    { name: 'image', label: 'Foto (link da imagem)', type: 'url', max: 2000, placeholder: 'https://' },
+    { name: 'brand', label: 'Marca', max: 80 },
+    { name: 'model', label: 'Modelo', max: 120 },
+    { name: 'targetPrice', label: 'Me avise abaixo de (R$)', type: 'number' },
+    { name: 'notes', label: 'Observações', type: 'textarea', max: 1000 }
+  ], {
+    submitLabel: direct ? 'Adicionar produto' : 'Enviar para análise',
+    onSubmit: async (d, f) => { const r = await api('requests.create', d); toast(r.message, 'ok'); f.reset(); loadMine(); if (r.productId) location.hash = `#/produto/${encodeURIComponent(r.productId)}`; }
+  });
+  const body = h('div');
+  const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const show = (k) => { tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.k === k)); clear(body, k === 'quick' ? h('div', {}, quick, results) : full); };
+  [['quick', '⚡ Colar links'], ['full', 'Preencher detalhes']].forEach(([k, l]) => tabs.appendChild(h('button', { role: 'tab', dataset: { k }, onclick: () => show(k) }, l)));
   clear(root,
     h('header', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Novo produto'),
-      h('p', { class: 'muted' }, 'Sugira um acessório para monitoramento. Toda solicitação passa por análise antes de entrar nas pesquisas.'))),
+      h('p', { class: 'muted' }, direct ? 'Cole o link e pronto: o produto entra no monitoramento, e o ChatGPT completa nome, preço, foto e outras lojas na próxima pesquisa.' : 'Sugira acessórios para monitoramento. As sugestões passam por análise.'))),
     h('div', { class: 'two-col' },
-      h('section', { class: 'panel' }, form([
-        { name: 'name', label: 'Nome', required: true, max: 200 },
-        { name: 'brand', label: 'Marca', max: 80 },
-        { name: 'model', label: 'Modelo', max: 120 },
-        { name: 'category', label: 'Categoria', type: 'select', required: true, options: [['', 'Selecione…'], ...state.meta.categories] },
-        { name: 'url', label: 'Link de referência', type: 'url', max: 2000, placeholder: 'https://' },
-        { name: 'image', label: 'Foto (link da imagem)', type: 'url', max: 2000, placeholder: 'https://' },
-        { name: 'targetPrice', label: 'Preço desejado (R$)', type: 'number' },
-        { name: 'notes', label: 'Observações', type: 'textarea', max: 1000 }
-      ], {
-        submitLabel: 'Enviar solicitação',
-        onSubmit: async (d, f) => { const r = await api('requests.create', d); toast(r.message, 'ok'); f.reset(); loadMine(); }
-      }), h('p', { class: 'muted small' }, 'Escopo: proteção, máscaras e lentes, transporte HPA, vestuário, luvas, mochilas, personalizações decorativas e filmagem. Armas, réplicas e componentes funcionais não são aceitos.')),
-      h('section', { class: 'panel' }, h('h2', {}, 'Minhas solicitações'), mine)));
+      h('section', { class: 'panel glow' }, tabs, body,
+        h('p', { class: 'muted small' }, 'Escopo: proteção, máscaras e lentes, transporte HPA, vestuário, luvas, mochilas, personalizações decorativas e filmagem. Armas, réplicas e componentes funcionais não são aceitos.')),
+      h('section', { class: 'panel' }, h('h2', {}, 'Adicionados por mim'), mine)));
+  show('quick');
   loadMine().catch((e) => clear(mine, empty(e.message)));
 }
 
@@ -74,6 +103,9 @@ export async function prefsView(root) {
         { name: 'email', label: 'Enviar por e-mail (se cadastrado e habilitado pelo admin)', type: 'checkbox', value: s.email },
         { name: 'minDiscount', label: 'Desconto mínimo para avisar (%)', type: 'number', value: s.minDiscount || '' }
       ], { submitLabel: 'Salvar alertas', onSubmit: async (d) => { await api('prefs.alertSettings', Object.assign({}, s, d)); toast('Preferências salvas', 'ok'); } })),
+      h('section', { class: 'panel' }, h('h2', {}, '📍 Minha cidade'), h('p', { class: 'muted small' }, 'Usada no atalho "na minha cidade" do catálogo e das lojas.'),
+        form([{ name: 'city', label: 'Cidade', value: state.location.city || '', max: 60 }, { name: 'state', label: 'UF', value: state.location.state || '', max: 2 }],
+          { submitLabel: 'Salvar cidade', onSubmit: async (d) => { const r = await api('prefs.location', d); state.location = r.location; toast('Cidade salva', 'ok'); } })),
       h('section', { class: 'panel' }, h('h2', {}, 'Meus alertas de preço'), alerts),
       hiddenBox('category', 'Ocultar categorias', state.meta.categories, p.hiddenCategories),
       hiddenBox('brand', 'Ocultar marcas', state.meta.brands, p.hiddenBrands),

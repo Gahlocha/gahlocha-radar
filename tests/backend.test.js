@@ -198,8 +198,9 @@ test('favoritos, ignorados e ocultos são individuais', () => {
   assert.equal(rt.call('products.list', { favoritesOnly: true }, a.token).data.total, 0);
 });
 
-test('solicitação de novo produto passa por análise', () => {
+test('solicitação de novo produto passa por análise (quando a aprovação está ligada)', () => {
   const rt = boot();
+  rt.ctx.cfgSet('productsNeedApproval', 'true');
   const u = makeUser(rt, 'carlos');
   assert.equal(rt.call('requests.create', { name: 'Pistola decorativa', category: 'Luvas' }, u.token).error.code, 'validation');
   const r = rt.call('requests.create', { name: 'RunCam Thumb 2', brand: 'RunCam', model: 'Thumb 2', category: 'Filmagem RunCam', url: 'https://x.y/rc', targetPrice: '450,00' }, u.token);
@@ -460,4 +461,46 @@ test('migração com links genéricos de categoria não junta produtos diferente
   assert.equal(rt.ctx.db_all('Produtos').filter((p) => p.status === 'archived').length, 5, 'antigos arquivados, não apagados');
   const fav = rt.call('products.list', { favoritesOnly: true }, u.token).data.items;
   assert.equal(fav.length, 1); assert.equal(fav[0].name, 'Cinto tático modular Feasso'); assert.notEqual(fav[0].id, feasso.id);
+});
+
+test('adicionar fácil: produto direto, links em lote, foto e filtro por cidade', () => {
+  const rt = boot();
+  const u = makeUser(rt, 'facil');
+  // produto completo entra direto no monitoramento
+  const r = rt.call('requests.create', { name: 'Luva tática Mechanix', category: 'Luvas', url: 'https://www.mercadolivre.com.br/luva-mechanix/p/MLB123' }, u.token).data;
+  assert.equal(r.added, true);
+  let p = rt.ctx.db_byId('Produtos', r.productId);
+  assert.equal(p.status, 'watching'); assert.equal(p.store, 'Mercado Livre'); assert.equal(p.addedBy, 'facil');
+  // vários links de uma vez, nome provisório e categoria detectada
+  const q = rt.call('requests.quickAdd', { urls: 'https://bravopaintball.com.br/produto/lente-dye-i5-thermal-smoke/30931\nhttps://shopee.com.br/Mochila-tatica-40L-i.123.456\nhttps://www.mercadolivre.com.br/luva-mechanix/p/MLB123\nnao-e-link' }, u.token).data.results;
+  assert.deepEqual(q.map((x) => x.status), ['added', 'added', 'exists', 'error']);
+  const lente = rt.ctx.db_byId('Produtos', q[0].productId);
+  assert.equal(lente.name, 'Lente dye i5 thermal smoke'); assert.equal(lente.category, 'Máscaras e lentes Dye'); assert.equal(lente.autoName, true);
+  assert.equal(rt.ctx.db_byId('Produtos', q[1].productId).category, 'Mochilas');
+  // a pesquisa do ChatGPT troca o nome provisório pelo real e completa a loja
+  rt.call('ingest', { items: [{ productId: lente.id, name: 'Lente Dye i5 Thermal Smoke', category: 'Máscaras e lentes Dye', store: 'Bravo Paintball', url: lente.url, price: 299, image: 'https://img/x.jpg' }] }, null, KEY);
+  p = rt.ctx.db_byId('Produtos', lente.id);
+  assert.equal(p.name, 'Lente Dye i5 Thermal Smoke'); assert.equal(p.autoName, false); assert.equal(p.status, 'active'); assert.equal(p.image, 'https://img/x.jpg');
+  // foto: usuário coloca em produto sem foto, mas não troca a existente
+  const mochila = q[1].productId;
+  assert.ok(rt.call('products.setImage', { productId: mochila, image: 'https://img/m.jpg' }, u.token).ok);
+  assert.equal(rt.call('products.setImage', { productId: mochila, image: 'https://img/outra.jpg' }, u.token).error.code, 'forbidden');
+  assert.ok(rt.call('products.setImage', { productId: mochila, image: 'https://img/outra.jpg' }, rt.admin).ok, 'admin pode trocar');
+  assert.equal(rt.call('products.setImage', { productId: mochila, image: 'javascript:alert(1)' }, rt.admin).error.code, 'validation');
+  // foto enviada da galeria (data URL reduzida)
+  const small = 'data:image/webp;base64,' + Buffer.alloc(9000, 7).toString('base64');
+  assert.ok(rt.call('products.setImage', { productId: q[0].productId, image: small }, rt.admin).ok);
+  assert.equal(rt.call('products.setImage', { productId: mochila, image: 'data:image/webp;base64,' + 'A'.repeat(50000) }, rt.admin).error.code, 'validation');
+  assert.equal(rt.call('products.setImage', { productId: mochila, image: 'data:text/html;base64,PHNjcmlwdD4=' }, rt.admin).error.code, 'validation');
+  // loja física por cidade: qualquer usuário cadastra na hora
+  const st = rt.call('stores.suggest', { name: 'Arena Airsoft Curitiba', physical: true, city: 'Curitiba', state: 'pr' }, u.token).data;
+  assert.equal(st.added, true);
+  assert.equal(rt.call('stores.suggest', { name: 'Sem cidade', physical: true }, u.token).error.code, 'validation');
+  rt.call('ingest', { items: [item({ name: 'Colete decorativo', category: 'Equipamentos de proteção', brand: 'Z', model: 'Z', store: 'Arena Airsoft Curitiba', url: 'https://arena/colete', price: 150 })] }, null, KEY);
+  const byCity = rt.call('products.list', { city: 'curitiba' }, u.token).data.items;
+  assert.deepEqual(byCity.map((x) => x.name), ['Colete decorativo']);
+  assert.equal(rt.call('products.list', { state: 'PR', physical: true }, u.token).data.total, 1);
+  rt.call('prefs.location', { city: 'Curitiba', state: 'PR' }, u.token);
+  assert.equal(rt.call('auth.me', {}, u.token).data.location.city, 'Curitiba');
+  assert.ok(rt.call('meta', {}, u.token).data.cities.includes('Curitiba / PR'));
 });

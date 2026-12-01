@@ -17,7 +17,11 @@ Você tem acesso de leitura e escrita à planilha pelo conector do Google Drive.
 | `Categorias` | categorias aceitas | `name`, `active` = TRUE |
 | `Fila_Automacao` | conferir o resultado dos seus lotes | `batchId`, `status`, `result` |
 
-Considere só produtos com `status` = `active` ou `watching`. Os `watching` são solicitações aprovadas que ainda não têm preço: priorize-os.
+Considere só produtos com `status` = `active` ou `watching`. Os `watching` foram adicionados pelos usuários e ainda não têm preço: priorize-os.
+- `autoName` = TRUE: o nome é provisório, tirado do link. Abra o link, descubra o nome real do produto e envie-o em `name`, junto com o `productId`. O Radar troca o nome.
+- `image` vazio: o produto está **sem foto**. Envie sempre `image` com o link direto da foto real (de preferência a imagem principal da página).
+- `store` = `A definir`: descubra a loja pelo link e envie o nome correto em `store`.
+- Lojas com `physical` = TRUE são lojas físicas, cadastradas pelos usuários com `city` e `state`. Inclua essas lojas nas pesquisas quando tiverem site, Instagram ou WhatsApp com preços.
 **Não leia nem copie** as abas `Usuarios`, `Sessoes`, `Preferencias`, `Favoritos`, `Alertas` e `Logs`. Elas são privadas e não são necessárias.
 
 ## Aba que você ESCREVE: `Fila_Automacao`

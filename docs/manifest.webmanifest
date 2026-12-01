@@ -1,9 +1,15 @@
 {
   "name": "Gahlocha Radar",
   "short_name": "Radar",
+  "description": "Monitor de preços de acessórios de airsoft e paintball",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0f0b16",
   "theme_color": "#0f0b16",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [
+    { "src": "img/logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/logo-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

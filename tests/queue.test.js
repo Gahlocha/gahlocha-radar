@@ -139,8 +139,9 @@ test('gatilho idempotente, migração ignora a fila e painel restrito ao admin',
   assert.ok(['ok', 'warn', 'stale', 'waiting'].includes(st.health));
 });
 
-test('lojas: usuário sugere, curador aprova e a loja entra nas pesquisas', () => {
+test('lojas: com aprovação ligada, usuário sugere, curador aprova e a loja entra nas pesquisas', () => {
   const rt = boot();
+  rt.ctx.cfgSet('storesNeedApproval', 'true');
   rt.call('auth.register', { username: 'amigo', name: 'Amigo', password: 'Senha12345' });
   const id = rt.call('admin.users', {}, rt.admin).data.find((u) => u.username === 'amigo').id;
   rt.call('admin.userUpdate', { id, status: 'active' }, rt.admin);

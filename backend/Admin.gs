@@ -5,20 +5,93 @@
 /* ---------- Solicitações (qualquer usuário ativo) ---------- */
 
 function req_create(ctx, data) {
-  sec_throttle('req:' + ctx.user.id, 30, 3600);
+  sec_throttle('req:' + ctx.user.id, 60, 3600);
   var name = sec_str(data.name, 200, true, 'Nome');
   var blocked = ing_blockedTerm([name, data.model, data.notes].join(' '));
   if (blocked) throw new AppError('validation', 'Item fora do escopo do Radar (apenas acessórios não funcionais, proteção, transporte, vestuário e filmagem).');
-  var category = ing_matchCategory(data.category);
+  var category = ing_matchCategory(data.category) || req_guessCategory(name + ' ' + (data.url || ''));
   if (!category) throw new AppError('validation', 'Escolha uma categoria válida.');
   var r = db_insert('Solicitacoes', {
     id: db_newId('q'), userId: ctx.user.id, username: ctx.user.username, name: name, brand: sec_str(data.brand, 80),
     model: sec_str(data.model, 120), category: category, url: sec_url(data.url, false, 'Link de referência'),
-    image: sec_url(data.image, false, 'Foto'), targetPrice: sec_num(data.targetPrice, 'Preço desejado'),
+    image: sec_image(data.image, false), targetPrice: sec_num(data.targetPrice, 'Preço desejado'),
     notes: sec_str(data.notes, 1000, false, 'Observações'), status: 'pending', createdAt: nowIso()
   });
   logAction(ctx.user, 'request_create', name);
+  if (req_direct(ctx)) {
+    var rev = req_reviewCore({ username: 'automático' }, r, true, sec_str(data.store, 80) || req_storeFromUrl(r.url), '', ctx.user.username);
+    return { id: r.id, productId: rev.productId, added: true, message: 'Produto adicionado! O ChatGPT confere preço, foto e outras lojas na próxima pesquisa.' };
+  }
   return { id: r.id, message: 'Solicitação enviada para análise.' };
+}
+
+function req_direct(ctx) { return cfg('productsNeedApproval') !== 'true' || ctx.user.role !== 'user'; }
+
+function req_guessCategory(text) {
+  var t = norm(text);
+  for (var i = 0; i < LEGACY_CATEGORY_GUESS.length; i++) if (LEGACY_CATEGORY_GUESS[i][0].test(t)) return ing_matchCategory(LEGACY_CATEGORY_GUESS[i][1]);
+  return null;
+}
+
+/** Nome provisório a partir do link (ex.: .../lente-dye-i5-smoke/123 → "Lente dye i5 smoke"). */
+function req_nameFromUrl(url) {
+  var path = String(url).replace(/^https?:\/\/[^\/]+/i, '').split(/[?#]/)[0];
+  var parts = path.split('/').filter(function (x) { return x && !/^\d+$/.test(x) && !/^(p|dp|produto|produtos|product|products|item|itm|i)$/i.test(x) && !/^MLB-?\d+/i.test(x); });
+  var best = parts.sort(function (a, b) { return b.length - a.length; })[0] || '';
+  best = decodeURIComponent(best).replace(/\.(html?|php|aspx?)$/i, '').replace(/[-_+]+/g, ' ').replace(/\s+/g, ' ').trim();
+  best = best.replace(/\b(MLB\s?\d+|_jm|jm)\b/gi, '').trim();
+  if (best.length < 4) return '';
+  return (best.charAt(0).toUpperCase() + best.slice(1)).slice(0, 120);
+}
+
+function req_storeFromUrl(url) {
+  var dom = st_domain(url);
+  if (!dom) return 'A definir';
+  var l = db_find('Lojas', function (x) { return x.active && st_domain(x.url) && (dom === st_domain(x.url) || dom.slice(-st_domain(x.url).length - 1) === '.' + st_domain(x.url)); });
+  if (l) return l.name;
+  if (/mercadoli(vre|bre)/.test(dom)) return 'Mercado Livre';
+  if (/amazon\.com\.br$/.test(dom)) return 'Amazon Brasil';
+  if (/amazon\./.test(dom)) return 'Amazon internacional';
+  if (/aliexpress/.test(dom)) return 'AliExpress';
+  if (/shopee/.test(dom)) return 'Shopee';
+  if (/temu/.test(dom)) return 'Temu';
+  return 'A definir';
+}
+
+/** Adição rápida: cola vários links, um por linha. */
+function req_quickAdd(ctx, data) {
+  var urls = String(data.urls || '').split(/[\s,]+/).map(function (u) { return u.trim(); }).filter(Boolean);
+  if (!urls.length) throw new AppError('validation', 'Cole pelo menos um link.');
+  if (urls.length > 30) throw new AppError('validation', 'Máximo de 30 links por vez.');
+  var catFixed = data.category ? ing_matchCategory(data.category) : null;
+  var out = [];
+  urls.forEach(function (u) {
+    try {
+      var url = sec_url(u, true, 'Link');
+      var existing = db_find('Produtos', function (p) { return p.urlKey === ing_urlKey(url) && ing_matchable(p) && p.status !== 'archived'; });
+      var auto = req_nameFromUrl(url);
+      if (existing && (!auto || ing_sameName(existing.name, auto))) { out.push({ url: url, status: 'exists', name: existing.name, productId: existing.id }); return; }
+      var name = auto || ('Produto de ' + (st_domain(url) || 'loja'));
+      var category = catFixed || req_guessCategory(name + ' ' + url);
+      if (!category) { out.push({ url: url, status: 'error', message: 'Não deu para descobrir a categoria. Escolha uma categoria e tente de novo.' }); return; }
+      var r = req_create(ctx, { name: name, category: category, url: url, notes: 'Adicionado pelo link (nome provisório)' });
+      if (r.productId) db_update('Produtos', db_byId('Produtos', r.productId), { autoName: true });
+      out.push({ url: url, status: r.added ? 'added' : 'requested', name: name, category: category, productId: r.productId });
+    } catch (e) { out.push({ url: u, status: 'error', message: e.message || String(e) }); }
+  });
+  return { results: out };
+}
+
+/** Qualquer usuário pode colocar foto em produto SEM foto; curador/admin pode trocar. */
+function prod_setImage(ctx, data) {
+  sec_throttle('img:' + ctx.user.id, 60, 3600);
+  var p = db_byId('Produtos', data.productId);
+  if (!p || !cat_visibleStatus(p)) throw new AppError('not_found', 'Produto não encontrado.', 404);
+  var image = sec_image(data.image, true);
+  if (p.image && ctx.user.role === 'user') throw new AppError('forbidden', 'Este produto já tem foto. Peça a um curador para trocar.', 403);
+  db_update('Produtos', p, { image: image, updatedAt: nowIso() });
+  logAction(ctx.user, 'product_image', p.name);
+  return { image: image };
 }
 
 function req_mine(ctx) {
@@ -46,28 +119,32 @@ function req_review(ctx, data) {
     db_reset();
     var r = db_byId('Solicitacoes', data.id);
     if (!r || r.status !== 'pending') throw new AppError('not_found', 'Solicitação não encontrada ou já analisada.', 404);
-    var patch = { status: data.approve ? 'approved' : 'rejected', reviewedBy: ctx.user.username, reviewedAt: nowIso(),
-      reviewNote: sec_str(data.note, 500) };
-    if (data.approve) {
-      var url = r.url || '';
-      var existing = url ? db_find('Produtos', function (p) { return p.urlKey === ing_urlKey(url) && p.status !== 'merged'; }) : null;
-      if (existing) patch.productId = existing.id;
-      else {
-        var p = db_insert('Produtos', {
-          id: db_newId('p'), name: r.name, brand: r.brand, model: r.model, category: r.category, store: sec_str(data.store, 80) || 'A definir',
-          url: url, urlKey: ing_urlKey(url), image: r.image, currency: 'BRL', price: null, priceBRL: null, available: false,
-          groupKey: ing_groupKey(r.brand, r.model), status: 'watching', source: 'solicitacao', notes: r.notes,
-          targetPrice: r.targetPrice, firstSeenAt: nowIso(), createdAt: nowIso(), updatedAt: nowIso()
-        });
-        ing_brandEnsure(r.brand);
-        patch.productId = p.id;
-        if (r.targetPrice) db_insert('Alertas', { id: db_newId('a'), userId: r.userId, productId: p.id, targetPrice: r.targetPrice, active: true, createdAt: nowIso() });
-      }
-    }
-    db_update('Solicitacoes', r, patch);
+    req_reviewCore(ctx.user, r, !!data.approve, sec_str(data.store, 80), sec_str(data.note, 500), r.username);
     logAction(ctx.user, data.approve ? 'request_approve' : 'request_reject', r.name);
     return req_public(r);
   });
+}
+
+function req_reviewCore(reviewer, r, approve, store, note, addedBy) {
+  var patch = { status: approve ? 'approved' : 'rejected', reviewedBy: reviewer.username, reviewedAt: nowIso(), reviewNote: note || '' };
+  if (approve) {
+    var url = r.url || '';
+    var existing = url ? db_find('Produtos', function (p) { return p.urlKey === ing_urlKey(url) && ing_matchable(p) && ing_sameName(p.name, r.name); }) : null;
+    if (existing) patch.productId = existing.id;
+    else {
+      var p = db_insert('Produtos', {
+        id: db_newId('p'), name: r.name, brand: r.brand, model: r.model, category: r.category, store: store || 'A definir',
+        url: url, urlKey: ing_urlKey(url), image: r.image, currency: 'BRL', price: null, priceBRL: null, available: false,
+        groupKey: ing_groupKey(r.brand, r.model), status: 'watching', source: 'solicitacao', notes: r.notes,
+        targetPrice: r.targetPrice, firstSeenAt: nowIso(), createdAt: nowIso(), updatedAt: nowIso(), addedBy: addedBy || ''
+      });
+      ing_brandEnsure(r.brand);
+      patch.productId = p.id;
+      if (r.targetPrice) db_insert('Alertas', { id: db_newId('a'), userId: r.userId, productId: p.id, targetPrice: r.targetPrice, active: true, createdAt: nowIso() });
+    }
+  }
+  db_update('Solicitacoes', r, patch);
+  return patch;
 }
 
 /* ---------- Usuários ---------- */
@@ -177,7 +254,8 @@ var ADM_ENTITIES = {
   Marcas: function (d) { return { name: sec_str(d.name, 80, true, 'Nome'), active: d.active !== false }; },
   Lojas: function (d) {
     return { name: sec_str(d.name, 80, true, 'Nome'), country: sec_str(d.country, 2).toUpperCase(), currency: sec_str(d.currency, 3).toUpperCase() || 'BRL',
-      url: sec_url(d.url, false, 'Site'), adapter: sec_str(d.adapter, 30) || 'manual', active: d.active !== false, notes: sec_str(d.notes, 500) };
+      url: sec_url(d.url, false, 'Site'), adapter: sec_str(d.adapter, 30) || 'manual', active: d.active !== false && d.active !== 'false', notes: sec_str(d.notes, 500),
+      city: sec_str(d.city, 60), state: sec_str(d.state, 2).toUpperCase(), physical: d.physical === true || d.physical === 'true' };
   }
 };
 
@@ -285,7 +363,7 @@ function adm_runs(ctx) {
 }
 
 var ADM_CONFIG_KEYS = ['siteUrl', 'sessionHours', 'pbkdf2Iterations', 'priorityDiscountPct', 'reportHour', 'reportEmailEnabled',
-  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'suspiciousDropPct', 'blockedTerms', 'fxFallbackApi'];
+  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'suspiciousDropPct', 'storesNeedApproval', 'productsNeedApproval', 'blockedTerms', 'fxFallbackApi'];
 
 function adm_configGet(ctx) {
   auth_requireRole(ctx, 'admin');

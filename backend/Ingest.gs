@@ -220,6 +220,8 @@ function ing_record(it, histIdx) {
   if (last && samePrice && sameAvail && String(it.checkedAt) <= String(last.lastSeenAt || last.checkedAt)) return { result: 'duplicate', product: p };
   var patch = { lastCheckedAt: now, updatedAt: nowIso(), status: p.status === 'watching' ? 'active' : p.status };
   if (it.image && !p.image) patch.image = it.image;
+  if (p.autoName && it.name && it.source !== 'manual') { patch.name = it.name; patch.autoName = false; }
+  if ((p.store === 'A definir' || !p.store) && it.store) patch.store = it.store;
   if (it.brand && !p.brand) patch.brand = it.brand;
   if (it.model && !p.model) patch.model = it.model;
   if (it.groupKey && !p.groupKey) patch.groupKey = it.groupKey;

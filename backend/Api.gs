@@ -27,7 +27,7 @@ var ROUTES = {
                                   currency: p.currency, lastPrice: p.price, lastPriceBRL: p.priceBRL, available: p.available, lastCheckedAt: p.lastCheckedAt };
                               }); } },
 
-  'auth.me':              { level: 'user', allowMustChange: true, fn: function (c) { return { user: auth_publicUser(c.user), meta: cat_meta() }; } },
+  'auth.me':              { level: 'user', allowMustChange: true, fn: function (c) { return { user: auth_publicUser(c.user), meta: cat_meta(), location: prefs_get(c.user.id).location }; } },
   'auth.logout':          { level: 'user', allowMustChange: true, fn: function (c) { return auth_logout(c); } },
   'auth.changePassword':  { level: 'user', allowMustChange: true, fn: function (c, d) { return auth_changePassword(c, d); } },
   'meta':                 { level: 'user', fn: function () { return cat_meta(); } },
@@ -44,6 +44,9 @@ var ROUTES = {
   'requests.mine':        { level: 'user', fn: function (c) { return req_mine(c); } },
   'refresh.status':       { level: 'user', fn: function (c) { return rq_status(c); } },
   'refresh.request':      { level: 'user', fn: function (c) { return rq_request(c); } },
+  'requests.quickAdd':    { level: 'user', fn: function (c, d) { return withLock(function () { db_reset(); return req_quickAdd(c, d); }); } },
+  'products.setImage':    { level: 'user', fn: function (c, d) { return prod_setImage(c, d); } },
+  'prefs.location':       { level: 'user', fn: function (c, d) { return prefs_setLocation(c, d); } },
   'stores.list':          { level: 'user', fn: function (c) { return st_list(c); } },
   'stores.suggest':       { level: 'user', fn: function (c, d) { return st_suggest(c, d); } },
   'report.latest':        { level: 'user', fn: function (c) { return rep_latestForUser(c); } },

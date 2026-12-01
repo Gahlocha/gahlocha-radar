@@ -8,6 +8,7 @@ import { catalogView } from './views/catalog.js';
 import { newProductView, prefsView, reportView, logout } from './views/user.js';
 import { adminView } from './views/admin.js';
 import { storesView } from './views/stores.js';
+import { openProduct } from './components.js';
 
 const app = document.getElementById('app');
 
@@ -17,6 +18,7 @@ const ROUTES = {
   favoritos: { title: 'Favoritos', icon: 'heart', view: (el, o) => catalogView(el, Object.assign(o, { title: 'Favoritos', fixed: { favoritesOnly: true } })) },
   novo: { title: 'Novo produto', icon: 'plus', view: newProductView },
   lojas: { title: 'Lojas', icon: 'store', view: storesView },
+  produto: { title: 'Produto', icon: 'grid', view: (el, o) => { catalogView(el, { params: {} }); if (o.id) openProduct(o.id); } },
   relatorio: { title: 'Relatório', icon: 'report', view: reportView },
   preferencias: { title: 'Preferências', icon: 'user', view: prefsView },
   admin: { title: 'Admin', icon: 'shield', view: adminView, role: 'curator' }
@@ -24,8 +26,9 @@ const ROUTES = {
 
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
-  const [path, qs] = raw.split('?');
-  return { path: path || '', params: Object.fromEntries(new URLSearchParams(qs || '')) };
+  const [pathFull, qs] = raw.split('?');
+  const [path, id] = (pathFull || '').split('/');
+  return { path: path || '', id: id ? decodeURIComponent(id) : '', params: Object.fromEntries(new URLSearchParams(qs || '')) };
 }
 
 function shell() {
@@ -54,7 +57,7 @@ let renderSeq = 0;
 async function route() {
   if (!state.user) return;
   if (!main) main = shell();
-  const { path, params } = parseHash();
+  const { path, params, id } = parseHash();
   const r = ROUTES[path] && (!ROUTES[path].role || state.isRole(ROUTES[path].role)) ? ROUTES[path] : ROUTES[''];
   document.querySelectorAll('[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === path));
   document.title = `${r.title} · Gahlocha Radar`;
@@ -62,7 +65,7 @@ async function route() {
   const holder = h('div', { class: 'view' });
   clear(main, holder);
   window.scrollTo(0, 0);
-  try { await r.view(holder, { params }); }
+  try { await r.view(holder, { params, id }); }
   catch (e) { if (seq === renderSeq) clear(holder, empty(e.message, h('button', { class: 'btn', onclick: route }, 'Tentar novamente'))); }
 }
 
@@ -73,7 +76,7 @@ async function start() {
   clear(app, h('div', { class: 'boot' }, logo(64), spinner('Conectando ao Radar…')));
   try {
     const r = await api('auth.me');
-    state.user = r.user; Object.assign(state.meta, r.meta);
+    state.user = r.user; Object.assign(state.meta, r.meta); state.location = r.location || { city: '', state: '' };
     if (r.user.mustChangePassword) { mustChangeView(app, { onDone: start }); return; }
     route();
   } catch (e) {

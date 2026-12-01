@@ -111,3 +111,17 @@ function sec_throttle(key, max, seconds) {
   cache.put(k, String(n), seconds);
   if (n > max) throw new AppError('rate_limited', 'Muitas tentativas. Aguarde alguns minutos.', 429);
 }
+
+/** Foto enviada do aparelho: data URL pequena (já reduzida no navegador), guardada na própria planilha. */
+function sec_imageData(v) {
+  var s = String(v || '');
+  if (s.length > 40000) throw new AppError('validation', 'Foto muito grande. Tente outra imagem.');
+  if (!/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(s)) throw new AppError('validation', 'Arquivo de imagem inválido.');
+  return s;
+}
+
+function sec_image(v, required) {
+  var s = String(v || '').trim();
+  if (/^data:/i.test(s)) return sec_imageData(s);
+  return sec_url(s, required, 'Foto');
+}

@@ -29,6 +29,7 @@ export function clear(el, ...children) { el.replaceChildren(); append(el, childr
 export function safeUrl(u, allowHash) {
   const s = String(u || '').trim();
   if (allowHash && (s.startsWith('#') || s.startsWith('./'))) return s;
+  if (/^(\.\/)?img\/[\w\-.]+$/.test(s)) return s; // imagens do próprio site
   if (/^data:image\/(png|jpeg|webp|gif|svg\+xml);/i.test(s)) return s;
   return /^https?:\/\//i.test(s) ? s : '';
 }

@@ -11,7 +11,7 @@ const QUICK = [
 
 export async function catalogView(root, { params = {}, title = 'Catálogo', fixed = {} } = {}) {
   const f = Object.assign({ q: '', sort: 'best', page: 1 }, params, fixed);
-  ['newToday', 'droppedToday', 'backInStock', 'historicLow', 'verifiedOnly', 'favoritesOnly', 'interestFree', 'multiStore'].forEach((k) => { if (f[k] === '1') f[k] = true; });
+  ['newToday', 'droppedToday', 'backInStock', 'historicLow', 'verifiedOnly', 'favoritesOnly', 'interestFree', 'multiStore', 'physical', 'noPhoto'].forEach((k) => { if (f[k] === '1') f[k] = true; });
   const grid = h('div', { class: 'grid' });
   const count = h('span', { class: 'muted small' });
   const more = h('button', { class: 'btn btn-wide' }, 'Carregar mais');
@@ -34,15 +34,18 @@ export async function catalogView(root, { params = {}, title = 'Catálogo', fixe
   more.addEventListener('click', () => { f.page++; load(true); });
 
   function renderChips() {
-    clear(chips, QUICK.map(([k, l, v]) => {
+    const quick = QUICK.slice();
+    if (state.location && state.location.city) quick.unshift(['city', `📍 ${state.location.city}`, state.location.city]);
+    if (state.isRole('curator')) quick.push(['noPhoto', 'Sem foto']);
+    clear(chips, quick.map(([k, l, v]) => {
       const on = v ? f[k] === v : !!f[k];
       return h('button', { class: 'chip-btn' + (on ? ' active' : ''), 'aria-pressed': String(on), onclick: () => { f[k] = on ? (v ? '' : false) : (v || true); load(); } }, l);
     }));
-    const n = ['category', 'store', 'brand', 'minDiscount'].filter((k) => f[k] && !fixed[k]).length;
+    const n = ['category', 'store', 'brand', 'minDiscount', 'city', 'physical'].filter((k) => f[k] && !fixed[k]).length;
     filterCount.textContent = n ? String(n) : '';
   }
 
-  const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Buscar produto, marca, loja…', value: f.q, 'aria-label': 'Buscar' });
+  const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Buscar produto, marca, loja, cidade…', value: f.q, 'aria-label': 'Buscar' });
   search.addEventListener('input', debounce(() => { f.q = search.value; load(); }, 350));
   const sort = h('select', { class: 'select', 'aria-label': 'Ordenar' },
     [['best', 'Melhores oportunidades'], ['discount', 'Maior desconto'], ['priceAsc', 'Menor preço'], ['priceDesc', 'Maior preço'], ['newest', 'Mais recentes'], ['name', 'Nome']]
@@ -54,13 +57,16 @@ export async function catalogView(root, { params = {}, title = 'Catálogo', fixe
       h('select', { name }, h('option', { value: '' }, 'Todas'), opts.map((o) => h('option', { value: o, selected: f[name] === o }, o))));
     const body = h('form', { class: 'form' },
       sel('category', 'Categoria', state.meta.categories), sel('store', 'Loja', state.meta.stores), sel('brand', 'Marca', state.meta.brands),
+      h('div', { class: 'field' }, h('label', {}, 'Cidade da loja'), h('select', { name: 'city' }, h('option', { value: '' }, 'Todas'),
+        (state.meta.cities || []).map((c) => { const city = c.split(' / ')[0]; return h('option', { value: city, selected: f.city === city }, c); }))),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'physical', checked: !!f.physical }), h('span', {}, 'Só lojas físicas')),
       h('div', { class: 'field' }, h('label', {}, 'Desconto mínimo (%)'), h('input', { name: 'minDiscount', type: 'number', inputmode: 'numeric', min: 0, max: 90, value: f.minDiscount || '' })),
       h('div', { class: 'field' }, h('label', {}, 'Disponibilidade'), h('select', { name: 'availability' },
         [['', 'Todas'], ['in', 'Em estoque'], ['out', 'Indisponível']].map(([v, l]) => h('option', { value: v, selected: (f.availability || '') === v }, l)))),
       h('div', { class: 'form-actions' },
-        h('button', { type: 'button', class: 'btn', onclick: () => { ['category', 'store', 'brand', 'minDiscount', 'availability'].forEach((k) => { f[k] = ''; }); m.close(); load(); } }, 'Limpar'),
+        h('button', { type: 'button', class: 'btn', onclick: () => { ['category', 'store', 'brand', 'minDiscount', 'availability', 'city', 'physical'].forEach((k) => { f[k] = ''; }); m.close(); load(); } }, 'Limpar'),
         h('button', { type: 'submit', class: 'btn btn-primary' }, 'Aplicar')));
-    body.addEventListener('submit', (e) => { e.preventDefault(); ['category', 'store', 'brand', 'minDiscount', 'availability'].forEach((k) => { f[k] = body.elements[k].value; }); m.close(); load(); });
+    body.addEventListener('submit', (e) => { e.preventDefault(); ['category', 'store', 'brand', 'minDiscount', 'availability', 'city'].forEach((k) => { f[k] = body.elements[k].value; }); f.physical = body.elements.physical.checked; m.close(); load(); });
     const m = modal('Filtros', body);
   };
 

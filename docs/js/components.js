@@ -1,5 +1,6 @@
 import { h, clear, icon, money, pct, dateTime, ago, toast, modal, form, spinner, empty } from './util.js';
 import { api } from './api.js';
+import { state } from './state.js';
 import { rangeStats, discountInfo } from './stats.js';
 import { priceChart } from './chart.js';
 
@@ -66,7 +67,8 @@ export function productCard(p, { onChange } = {}) {
   if (p.backInStockToday) tags.push(h('span', { class: 'tag tag-stock' }, 'Voltou'));
   if (p.refreshPending) tags.push(h('span', { class: 'tag tag-queue' }, 'Atualização pedida'));
   return clear(card,
-    h('div', { class: 'card-media', onclick: () => openProduct(p.id, { onChange }) }, productImage(p), h('div', { class: 'card-badges' }, discountBadge(p), tags)),
+    h('div', { class: 'card-media', onclick: () => openProduct(p.id, { onChange }) }, productImage(p), h('div', { class: 'card-badges' }, discountBadge(p), tags),
+      !p.image ? h('button', { class: 'add-photo', onclick: (e) => { e.stopPropagation(); photoDialog(p, (img) => { p.image = img; card.querySelector('.card-img').src = img; card.querySelector('.add-photo')?.remove(); }); } }, icon('plus', 14), ' Adicionar foto') : null),
     h('div', { class: 'card-body' },
       h('div', { class: 'card-meta' }, h('span', { class: 'chip' }, p.category), h('span', { class: 'store' }, icon('store', 14), p.store)),
       h('h3', { class: 'card-title', onclick: () => openProduct(p.id, { onChange }) }, p.name),
@@ -116,7 +118,11 @@ export async function openProduct(id, { tab = 'hist', onChange } = {}) {
         h('div', { class: 'pd-price' }, priceBlock(p), discountBadge(p)),
         h('p', { class: 'muted small' }, `Última consulta: ${dateTime(p.lastCheckedAt)}`, p.fxDate && p.currency !== 'BRL' ? ` · Conversão em ${dateTime(p.fxDate)}` : ''),
         p.taxesBRL ? h('p', { class: 'small' }, `Impostos estimados: ${money(p.taxesBRL)}`) : null,
-        p.url && !p.url.includes('legado.invalid') ? h('a', { class: 'btn btn-primary btn-sm', href: p.url, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Consultar oferta', icon('external', 14)) : null)),
+        h('div', { class: 'row-actions' },
+          p.url && !p.url.includes('legado.invalid') ? h('a', { class: 'btn btn-primary btn-sm', href: p.url, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Consultar oferta', icon('external', 14)) : null,
+          h('button', { class: 'btn btn-sm', onclick: () => shareProduct(p) }, icon('external', 14), ' Compartilhar'),
+          (!p.image || state.isRole('curator')) ? h('button', { class: 'btn btn-sm', onclick: () => photoDialog(p, (img) => { m.panel.querySelector('.pd-img').src = img; }) }, p.image ? 'Trocar foto' : 'Adicionar foto') : null),
+        p.storeCity ? h('p', { class: 'muted small' }, icon('store', 12), ` ${p.storePhysical ? 'Loja física em' : 'Loja de'} ${p.storeCity}${p.storeState ? ' / ' + p.storeState : ''}`) : null)),
     tabBar, content);
   show(tab);
 }
@@ -172,7 +178,7 @@ function compareTab(data) {
 function compareRow(o, best) {
   const total = o.priceBRL === null ? null : o.priceBRL + (o.shippingBRL || 0) + (o.taxesBRL || 0);
   return h('div', { class: 'compare-row' + (o.id === best.id && o.priceBRL !== null ? ' best' : '') },
-    h('div', {}, h('strong', {}, o.store), h('div', { class: 'muted small' }, o.available ? 'Em estoque' : 'Indisponível', ' · ', ago(o.lastCheckedAt))),
+    h('div', {}, h('strong', {}, o.store), h('div', { class: 'muted small' }, o.available ? 'Em estoque' : 'Indisponível', ' · ', ago(o.lastCheckedAt), o.storeCity ? ` · ${o.storeCity}${o.storeState ? '/' + o.storeState : ''}` : '')),
     h('div', { class: 'right' }, h('div', { class: 'price-now sm' }, money(o.priceBRL)),
       h('div', { class: 'muted small' }, o.shippingBRL !== null && o.shippingBRL !== undefined ? `+ frete ${money(o.shippingBRL)} = ${money(total)}` : 'frete não informado'),
       installmentLine(o)),
@@ -218,4 +224,61 @@ export function refreshButton(onDone) {
     finally { btn.classList.remove('loading'); }
   });
   return h('div', { class: 'refresh-box' }, btn, info);
+}
+
+/** Reduz a foto no próprio aparelho (máx. 360 px) para caber na planilha (< 40 mil caracteres). */
+export async function shrinkImage(file) {
+  if (!/^image\//.test(file.type)) throw new Error('Escolha um arquivo de imagem.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('Não consegui abrir essa imagem.')); i.src = url; });
+    for (const [max, q] of [[360, 0.72], [320, 0.6], [280, 0.5], [220, 0.45]]) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      let data = c.toDataURL('image/webp', q);
+      if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/jpeg', q);
+      if (data.length < 39000) return data;
+    }
+    throw new Error('Foto muito pesada. Tente recortar ou usar outra.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** Foto do produto: enviar da galeria/câmera ou colar o link da imagem. */
+export function photoDialog(p, onSaved) {
+  let value = '';
+  const preview = h('img', { class: 'photo-preview', alt: 'Pré-visualização', hidden: true, referrerpolicy: 'no-referrer' });
+  const err = h('p', { class: 'form-error' });
+  const file = h('input', { type: 'file', accept: 'image/*', class: 'sr-only', id: 'photo-file-' + p.id });
+  const pick = h('label', { class: 'btn btn-primary btn-wide-inline', for: file.id }, icon('plus', 16), ' Escolher foto do celular / câmera');
+  const input = h('input', { type: 'url', placeholder: 'ou cole o link da imagem (https://…)', 'aria-label': 'Link da foto' });
+  const setPreview = (src) => { value = src; preview.src = src; preview.hidden = !src; err.textContent = ''; };
+  file.addEventListener('change', async () => {
+    if (!file.files[0]) return;
+    pick.classList.add('loading');
+    try { setPreview(await shrinkImage(file.files[0])); input.value = ''; } catch (e) { err.textContent = e.message; } finally { pick.classList.remove('loading'); }
+  });
+  input.addEventListener('input', () => { const u = input.value.trim(); if (/^https:\/\//i.test(u)) setPreview(u); else if (!u) setPreview(''); });
+  preview.addEventListener('error', () => { if (value.startsWith('http')) { preview.hidden = true; err.textContent = 'Não consegui abrir esse link. Use o endereço direto da imagem (.jpg, .png, .webp) ou envie a foto do celular.'; } });
+  const save = h('button', { class: 'btn btn-primary' }, 'Salvar foto');
+  const m = modal('Foto do produto', h('div', { class: 'form' }, file, pick, input, preview, err,
+    h('p', { class: 'muted small' }, 'Dica: na página da loja, toque e segure na foto → "Copiar endereço da imagem". Ou tire um print e envie pelo botão acima.'),
+    h('div', { class: 'form-actions' }, save)));
+  save.addEventListener('click', async () => {
+    if (!value) { err.textContent = 'Escolha uma foto ou cole um link.'; return; }
+    save.disabled = true; save.classList.add('loading');
+    try { const r = await api('products.setImage', { productId: p.id, image: value }); toast('Foto adicionada!', 'ok'); m.close(); onSaved && onSaved(r.image); }
+    catch (e) { err.textContent = e.message; } finally { save.disabled = false; save.classList.remove('loading'); }
+  });
+}
+
+export async function shareProduct(p) {
+  const base = (state.meta.siteUrl && /^https?:/.test(state.meta.siteUrl) ? state.meta.siteUrl : location.href.split('#')[0]).replace(/#.*$/, '');
+  const url = `${base}#/produto/${encodeURIComponent(p.id)}`;
+  const text = `${p.name} — ${money(p.priceBRL)} na ${p.store} (Gahlocha Radar)`;
+  try {
+    if (navigator.share) await navigator.share({ title: p.name, text, url });
+    else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Link copiado!', 'ok'); }
+  } catch { /* compartilhamento cancelado */ }
 }

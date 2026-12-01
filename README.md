@@ -137,6 +137,8 @@ O gatilho das 10h (configurável) gera o relatório consolidado, marca os alerta
 | Relatório, prioridade de desconto, sessão, termos bloqueados | Admin → Alertas e config. |
 | Backup e importação | Admin → Importar/Exportar (CSV/JSON, sem hashes) |
 
+Usuários podem **adicionar produtos colando links** (vários de uma vez; o nome provisório vem do link e o ChatGPT completa nome, preço, foto e outras lojas), **enviar foto do produto pelo celular** (reduzida no aparelho e guardada na planilha), **cadastrar lojas na hora** (inclusive lojas físicas com cidade/UF, filtráveis no catálogo e em Lojas) e **compartilhar produtos** por link (`#/produto/<id>`). As aprovações de produtos e lojas podem ser religadas em Admin → Alertas e config.
+
 Usuários também podem **sugerir lojas** (menu Lojas) e pedir **"Atualizar meus produtos"** uma vez por dia (Mercado Livre na hora; demais lojas nas rodadas do ChatGPT).
 
 Papéis: **Usuário** (catálogo, favoritos, alertas, solicitações, sugestões de lojas) · **Curador** (+ solicitações, produtos, duplicidades, pesquisas) · **Administrador** (tudo).
@@ -147,7 +149,7 @@ Papéis: **Usuário** (catálogo, favoritos, alertas, solicitações, sugestões
 
 ```bash
 npm run dev          # http://localhost:8080 com dados de DEMONSTRAÇÃO (apenas local)
-npm test             # 35 testes: backend no emulador do Apps Script + funções do frontend
+npm test             # 39 testes: backend no emulador do Apps Script + funções do frontend
 npm run e2e          # interface no Chrome (celular e desktop); requer `npm run dev` rodando
                      # ex.: python3 tests/e2e.py --chrome /usr/bin/google-chrome
 ```

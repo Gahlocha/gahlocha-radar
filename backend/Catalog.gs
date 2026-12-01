@@ -77,11 +77,15 @@ function cat_query(products, prefs, f) {
     if (f.droppedToday && !p.droppedToday) return false;
     if (f.backInStock && !p.backInStockToday) return false;
     if (f.interestFree && !p.interestFree) return false;
+    if (f.city && norm(p.storeCity) !== norm(f.city)) return false;
+    if (f.state && String(p.storeState || '').toUpperCase() !== String(f.state).toUpperCase()) return false;
+    if (f.physical && !p.storePhysical) return false;
+    if (f.noPhoto && p.image) return false;
     if (f.multiStore && !(p.offers > 1)) return false;
     var disc = f.verifiedOnly ? (p.dropPct || 0) : Math.max(p.dropPct || 0, p.announcedDiscountPct || 0);
     if (f.verifiedOnly && !(p.dropPct > 0)) return false;
     if (minDisc && disc < minDisc) return false;
-    if (q && norm([p.name, p.brand, p.model, p.category, p.store].join(' ')).indexOf(q) < 0) return false;
+    if (q && norm([p.name, p.brand, p.model, p.category, p.store, p.storeCity].join(' ')).indexOf(q) < 0) return false;
     return true;
   });
   var price = function (p) { return p.priceBRL === null || p.priceBRL === undefined ? Infinity : p.priceBRL; };
@@ -112,10 +116,17 @@ function cat_userProducts(user) {
   var c = cat_userContext(user);
   var list = db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending); });
   cat_attachOffers(list);
+  cat_attachStores(list);
   return list;
 }
 
 /** Marca, em cada produto, em quantas lojas ele existe e o menor preço entre elas (mesmo groupKey). */
+function cat_attachStores(list) {
+  var m = {};
+  db_all('Lojas').forEach(function (l) { m[l.name] = l; });
+  list.forEach(function (p) { var l = m[p.store]; p.storeCity = l ? l.city : ''; p.storeState = l ? l.state : ''; p.storePhysical = !!(l && l.physical); p.storeUrl = l ? l.url : ''; });
+}
+
 function cat_attachOffers(list) {
   var g = {};
   list.forEach(function (p) { if (p.groupKey) (g[p.groupKey] = g[p.groupKey] || []).push(p); });
@@ -180,7 +191,9 @@ function cat_detail(ctx, data) {
       .map(function (o) { return cat_publicProduct(o, c.prefs, c.favSet, c.alertMap); })
       .sort(function (a, b) { return (a.priceBRL === null ? Infinity : a.priceBRL + (a.shippingBRL || 0)) - (b.priceBRL === null ? Infinity : b.priceBRL + (b.shippingBRL || 0)); });
   }
-  return { product: cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending), history: history, compare: compare };
+  var prod = cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending);
+  cat_attachStores([prod].concat(compare));
+  return { product: prod, history: history, compare: compare };
 }
 
 function cat_meta() {
@@ -191,6 +204,9 @@ function cat_meta() {
       .sort(function (a, b) { return a.localeCompare(b, 'pt'); }),
     stores: db_filter('Lojas', function (l) { return l.active; }).map(function (l) { return l.name; }),
     siteUrl: cfg('siteUrl'),
-    version: APP.VERSION
+    version: APP.VERSION,
+    cities: (function () { var c = {}; db_filter('Lojas', function (l) { return l.active && l.city; }).forEach(function (l) { c[l.city + (l.state ? ' / ' + l.state : '')] = 1; }); return Object.keys(c).sort(); })(),
+    productsNeedApproval: cfg('productsNeedApproval') === 'true',
+    storesNeedApproval: cfg('storesNeedApproval') === 'true'
   };
 }

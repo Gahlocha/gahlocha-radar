@@ -14,7 +14,7 @@
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.3.1',
+  VERSION: '1.4.0',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,
@@ -34,14 +34,14 @@ var SCHEMA = {
     firstSeenAt: 'd', lastCheckedAt: 'd', lastChangeAt: 'd', backInStockAt: 'd', isHistoricLow: 'b',
     installments: 'n', installmentValue: 'n', interestFree: 'b',
     groupKey: 's', status: 's', mergedInto: 's', source: 's', notes: 's', targetPrice: 'n',
-    legacyKey: 's', createdAt: 'd', updatedAt: 'd'
+    legacyKey: 's', createdAt: 'd', updatedAt: 'd', autoName: 'b', addedBy: 's'
   },
   Historico: {
     id: 's', productId: 's', checkedAt: 'd', lastSeenAt: 'd', checks: 'n', currency: 's', price: 'n',
     priceBRL: 'n', fxRate: 'n', fxDate: 'd', shippingBRL: 'n', taxesBRL: 'n', available: 'b',
     announcedOldPrice: 'n', installments: 'n', installmentValue: 'n', interestFree: 'b', source: 's'
   },
-  Lojas: { id: 's', name: 's', country: 's', currency: 's', url: 's', adapter: 's', active: 'b', notes: 's' },
+  Lojas: { id: 's', name: 's', country: 's', currency: 's', url: 's', adapter: 's', active: 'b', notes: 's', city: 's', state: 's', physical: 'b', addedBy: 's' },
   Categorias: { id: 's', name: 's', slug: 's', active: 'b', order: 'n' },
   Marcas: { id: 's', name: 's', active: 'b' },
   Usuarios: {
@@ -52,7 +52,7 @@ var SCHEMA = {
   Sessoes: { id: 's', tokenHash: 's', userId: 's', createdAt: 'd', expiresAt: 'd', lastSeenAt: 'd', revoked: 'b', agent: 's' },
   Favoritos: { userId: 's', productId: 's', createdAt: 'd' },
   Preferencias: {
-    userId: 's', hiddenCategories: 'j', hiddenBrands: 'j', ignoredProducts: 'j', alertSettings: 'j', updatedAt: 'd'
+    userId: 's', hiddenCategories: 'j', hiddenBrands: 'j', ignoredProducts: 'j', alertSettings: 'j', location: 'j', updatedAt: 'd'
   },
   Solicitacoes: {
     id: 's', userId: 's', username: 's', name: 's', brand: 's', model: 's', category: 's', url: 's',
@@ -73,7 +73,7 @@ var SCHEMA = {
   Fila_Automacao: { batchId: 's', createdAt: 'd', payload: 's', status: 's', processedAt: 'd', result: 's', finalize: 'b', notes: 's' },
   SugestoesLojas: {
     id: 's', userId: 's', username: 's', name: 's', url: 's', country: 's', currency: 's', notes: 's', status: 's',
-    createdAt: 'd', reviewedBy: 's', reviewedAt: 'd', reviewNote: 's', storeId: 's'
+    createdAt: 'd', reviewedBy: 's', reviewedAt: 'd', reviewNote: 's', storeId: 's', city: 's', state: 's', physical: 'b'
   },
   Relatorios: { id: 's', date: 's', createdAt: 'd', content: 'j', recipients: 'n' },
   Config: { key: 's', value: 's' }
@@ -108,6 +108,8 @@ var DEFAULT_CONFIG = {
   dailyDiscoveryTarget: '50',
   queueHours: '9,12,15,18,21',   // horários das rodadas do GPT que atendem os pedidos de atualização
   autoQueueEnabled: 'true',
+  storesNeedApproval: 'false',   // false: qualquer usuário ativo cadastra loja na hora
+  productsNeedApproval: 'false', // false: produto adicionado entra direto no monitoramento (o ChatGPT confere)
   suspiciousDropPct: '60',       // queda maior que isso exige confirmação (evita gravar valor de parcela como preço)      // processamento automático da aba Fila_Automacao (a cada 5 min)
   // Termos que bloqueiam itens fora do escopo (armas, réplicas e componentes funcionais).
   blockedTerms: 'arma,armas,rifle,fuzil,pistola,revólver,revolver,réplica,replica,marcador,airsoft gun,' +

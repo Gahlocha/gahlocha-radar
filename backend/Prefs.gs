@@ -14,7 +14,8 @@ function prefs_get(userId) {
     hiddenCategories: (r && r.hiddenCategories) || [],
     hiddenBrands: (r && r.hiddenBrands) || [],
     ignoredProducts: (r && r.ignoredProducts) || [],
-    alertSettings: Object.assign(def, (r && r.alertSettings) || {})
+    alertSettings: Object.assign(def, (r && r.alertSettings) || {}),
+    location: (r && r.location) || { city: '', state: '' }
   };
 }
 
@@ -97,4 +98,8 @@ function prefs_overview(ctx) {
     alerts: db_filter('Alertas', function (a) { return a.userId === uid && a.active; })
       .map(function (a) { var b = brief(a.productId); return b ? Object.assign(b, { targetPrice: a.targetPrice }) : null; }).filter(Boolean)
   };
+}
+
+function prefs_setLocation(ctx, data) {
+  return prefs_patch(ctx.user.id, { location: { city: sec_str(data.city, 60), state: sec_str(data.state, 2).toUpperCase() } });
 }
