@@ -1,0 +1,70 @@
+openapi: 3.1.0
+info:
+  title: Gahlocha Radar — API da automação diária
+  version: 1.0.0
+  description: >
+    Endpoint usado pela automação (ex.: GPT com Actions) para enviar preços observados.
+    Todas as chamadas são POST para a URL do App da Web do Apps Script, com corpo JSON e a chave INGEST_KEY.
+servers:
+  - url: https://script.google.com/macros/s/COLE_O_ID_DA_IMPLANTACAO
+paths:
+  /exec:
+    post:
+      operationId: radarCall
+      summary: Executa uma ação da automação (ingest, catalog.export ou report.text)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, key]
+              properties:
+                action:
+                  type: string
+                  enum: [ingest, catalog.export, report.text]
+                  description: >
+                    catalog.export = lista de produtos já monitorados (para atualizar preços);
+                    ingest = envia observações; report.text = texto do último relatório.
+                key: { type: string, description: Valor de INGEST_KEY }
+                data:
+                  type: object
+                  properties:
+                    finalize: { type: boolean, description: Gera o relatório diário logo após a ingestão }
+                    items:
+                      type: array
+                      maxItems: 500
+                      items:
+                        type: object
+                        required: [name, category, store, url]
+                        properties:
+                          productId: { type: string, description: ID retornado por catalog.export (para atualizar um produto existente) }
+                          name: { type: string }
+                          brand: { type: string }
+                          model: { type: string }
+                          category:
+                            type: string
+                            description: Deve ser exatamente uma categoria ativa do Radar.
+                          store: { type: string }
+                          url: { type: string, format: uri }
+                          image: { type: string, format: uri, description: Link direto da foto real do produto }
+                          currency: { type: string, default: BRL, description: Moeda original (ISO 4217) }
+                          price: { type: [number, "null"], description: Preço na moeda original. null se indisponível. Nunca estimar. }
+                          priceBRL: { type: number, description: Opcional; se ausente, convertido pela cotação do dia }
+                          fxRate: { type: number }
+                          announcedOldPrice: { type: number, description: Preço "de" exibido pela loja (moeda original) }
+                          shippingBRL: { type: number }
+                          taxesBRL: { type: number }
+                          available: { type: boolean }
+                          checkedAt: { type: string, format: date-time }
+      responses:
+        "200":
+          description: "Sempre 200; verifique ok=true/false no corpo."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  data: { type: object }
+                  error: { type: object, properties: { code: { type: string }, message: { type: string } } }

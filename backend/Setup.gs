@@ -1,0 +1,199 @@
+/**
+ * Instalação, atualização de esquema e migração de dados antigos.
+ *
+ * Execute uma vez no editor do Apps Script: setup()
+ * A função é idempotente: pode ser executada novamente sem duplicar nem apagar nada.
+ */
+
+function setup() {
+  db_reset();
+  var report = setup_ensureSchema();
+  setup_seed();
+  report.admin = setup_bootstrapAdmin();
+  report.migration = setup_migrateLegacy();
+  try { report.trigger = rep_installTrigger(); int_installTrigger(); } catch (e) { report.trigger = 'Não instalado: ' + e; }
+  Logger.log(JSON.stringify(report, null, 2));
+  return report;
+}
+
+/** Cria/atualiza abas. Abas homônimas com estrutura antiga são renomeadas para "<nome> (legado)" — nada é apagado. */
+function setup_ensureSchema() {
+  var ss = db_ss(), renamed = [];
+  Object.keys(SCHEMA).forEach(function (name) {
+    var sh = ss.getSheetByName(name);
+    if (sh && sh.getLastRow() > 0) {
+      var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
+      var firstKey = Object.keys(SCHEMA[name])[0];
+      if (headers.indexOf(firstKey) < 0) {
+        var newName = name + ' (legado)', n = 2;
+        while (ss.getSheetByName(newName)) newName = name + ' (legado ' + n++ + ')';
+        sh.setName(newName);
+        renamed.push(name + ' → ' + newName);
+      }
+    }
+    db_ensureSheet(name);
+  });
+  PropertiesService.getScriptProperties().setProperty('SCHEMA_VERSION', APP.VERSION);
+  db_reset();
+  return { renamed: renamed };
+}
+
+function setup_seed() {
+  if (!db_all('Categorias').length) {
+    db_insertMany('Categorias', DEFAULT_CATEGORIES.map(function (c, i) {
+      return { id: db_newId('c'), name: c, slug: norm(c).replace(/ /g, '-'), active: true, order: i + 1 };
+    }));
+  }
+  if (!db_all('Lojas').length) {
+    db_insertMany('Lojas', DEFAULT_STORES.map(function (s) {
+      return { id: db_newId('l'), name: s[0], country: s[1], currency: s[2], url: s[3], adapter: s[4], active: true, notes: '' };
+    }));
+  }
+  Object.keys(DEFAULT_CONFIG).forEach(function (k) {
+    if (!db_find('Config', function (r) { return r.key === k; })) db_insert('Config', { key: k, value: DEFAULT_CONFIG[k] });
+  });
+}
+
+function setup_bootstrapAdmin() {
+  var props = PropertiesService.getScriptProperties();
+  var user = props.getProperty('BOOTSTRAP_ADMIN_USER'), pw = props.getProperty('BOOTSTRAP_ADMIN_PASSWORD');
+  if (!user || !pw) {
+    return db_find('Usuarios', function (u) { return u.role === 'admin'; }) ? 'Administrador já existe.' :
+      'Defina BOOTSTRAP_ADMIN_USER e BOOTSTRAP_ADMIN_PASSWORD nas Propriedades do Script e execute setup() de novo.';
+  }
+  var existing = auth_findUser(user);
+  if (existing) {
+    db_update('Usuarios', existing, { role: 'admin', status: 'active' });
+  } else {
+    auth_validUsername(user);
+    sec_passwordPolicy(pw);
+    db_insert('Usuarios', {
+      id: db_newId('u'), username: user, usernameKey: auth_userKey(user), name: 'Administrador', email: '', role: 'admin',
+      status: 'active', passwordHash: sec_hashPassword(pw), mustChangePassword: true, failedCount: 0, createdAt: nowIso(),
+      approvedBy: 'setup', approvedAt: nowIso()
+    });
+  }
+  props.deleteProperty('BOOTSTRAP_ADMIN_PASSWORD');
+  logAction(null, 'bootstrap_admin', user);
+  return 'Administrador "' + user + '" pronto (troca de senha exigida no primeiro acesso). Senha inicial removida das propriedades.';
+}
+
+/* ---------------- Migração de planilhas antigas ---------------- */
+
+var LEGACY_COLS = {
+  name: ['produto', 'nome', 'nome do produto', 'item', 'titulo', 'title', 'name', 'product', 'descricao'],
+  brand: ['marca', 'brand', 'fabricante'],
+  model: ['modelo', 'model', 'referencia'],
+  category: ['categoria', 'category', 'tipo', 'grupo'],
+  store: ['loja', 'store', 'site', 'marketplace', 'vendedor', 'plataforma'],
+  url: ['link', 'url', 'endereco', 'link do produto', 'link da oferta'],
+  image: ['foto', 'imagem', 'image', 'img', 'link da foto', 'url da imagem'],
+  price: ['preco', 'preco atual', 'valor', 'price', 'preco brl', 'preco r', 'valor atual'],
+  oldPrice: ['preco anterior', 'preco original', 'preco antigo', 'de', 'preco de', 'valor anterior'],
+  currency: ['moeda', 'currency'],
+  date: ['data', 'data da consulta', 'data consulta', 'atualizado em', 'ultima consulta', 'date', 'consultado em'],
+  available: ['disponibilidade', 'estoque', 'disponivel', 'em estoque', 'status'],
+  shipping: ['frete', 'shipping'],
+  notes: ['observacoes', 'obs', 'notas', 'notes', 'comentarios']
+};
+
+var LEGACY_CATEGORY_GUESS = [
+  [/dye|lente/, 'Máscaras e lentes Dye'], [/mascara|goggle|facial|rosto/, 'Proteção facial'],
+  [/hpa|garrafa|cilindro.*(bolsa|capa|suporte)|tank (pouch|cover)/, 'Bolsas e suportes de transporte HPA'],
+  [/luva/, 'Luvas'], [/mochila|backpack/, 'Mochilas'], [/cinto|harness|calca|camisa|jersey|vestu|bone|uniforme/, 'Cintos e vestuário'],
+  [/gopro/, 'Filmagem GoPro'], [/runcam/, 'Filmagem RunCam'], [/suporte|mount|montagem/, 'Suportes para câmeras'],
+  [/patch|adesivo|sticker|decor|skin/, 'Personalizações decorativas (não funcionais)'],
+  [/joelheira|cotoveleira|colete|protetor|capacete|helmet/, 'Equipamentos de proteção'], [/bolsa|case|estojo|organiz|bag/, 'Organização e transporte']
+];
+
+function setup_parseMoney(v) {
+  if (v === '' || v === null || v === undefined) return null;
+  if (typeof v === 'number') return v;
+  var s = String(v).replace(/[^\d,.\-]/g, '');
+  if (!s) return null;
+  if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (s.indexOf(',') >= 0) s = s.replace(',', '.');
+  var n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
+function setup_mapHeaders(headers) {
+  var map = {};
+  headers.forEach(function (h, i) {
+    var n = norm(h);
+    Object.keys(LEGACY_COLS).forEach(function (k) { if (map[k] === undefined && LEGACY_COLS[k].indexOf(n) >= 0) map[k] = i; });
+  });
+  return map;
+}
+
+/**
+ * Copia dados de abas que não pertencem ao esquema (ex.: a planilha atual) para Produtos/Histórico.
+ * As abas antigas NÃO são alteradas. O progresso fica em LEGACY_DONE:<aba> (última linha migrada).
+ */
+function setup_migrateLegacy() {
+  var ss = db_ss(), props = PropertiesService.getScriptProperties(), out = [];
+  ss.getSheets().forEach(function (sh) {
+    var name = sh.getName();
+    if (SCHEMA[name]) return;
+    var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+    if (lastRow < 2 || !lastCol) return;
+    var values = sh.getRange(1, 1, lastRow, lastCol).getValues();
+    var map = setup_mapHeaders(values[0]);
+    if (map.name === undefined || (map.url === undefined && map.price === undefined)) { out.push({ sheet: name, skipped: 'Cabeçalhos não reconhecidos' }); return; }
+    var doneKey = 'LEGACY_DONE:' + name;
+    var done = parseInt(props.getProperty(doneKey) || '1', 10);
+    var rows = [];
+    for (var r = Math.max(done, 1); r < values.length; r++) rows.push({ row: r + 1, v: values[r] });
+    if (!rows.length) { out.push({ sheet: name, migrated: 0, note: 'Já migrada' }); return; }
+    var get = function (v, k) { return map[k] === undefined ? '' : v[map[k]]; };
+    rows.sort(function (a, b) { return new Date(get(a.v, 'date') || 0) - new Date(get(b.v, 'date') || 0); });
+    var stats = withLock(function () {
+      db_reset();
+      var s = { sheet: name, migrated: 0, review: 0, outOfScope: 0, errors: [] };
+      var histIdx = ing_lastHistoryIndex(), fxCache = {};
+      rows.forEach(function (it) {
+        var v = it.v;
+        var nm = String(get(v, 'name') || '').trim();
+        if (!nm) return;
+        try {
+          var rawCat = String(get(v, 'category') || '');
+          var cat = ing_matchCategory(rawCat), guessed = false;
+          if (!cat) {
+            var t = norm(nm + ' ' + rawCat);
+            for (var i = 0; i < LEGACY_CATEGORY_GUESS.length && !cat; i++) if (LEGACY_CATEGORY_GUESS[i][0].test(t)) cat = LEGACY_CATEGORY_GUESS[i][1];
+            guessed = true;
+          }
+          var blocked = ing_blockedTerm(nm + ' ' + rawCat);
+          var avRaw = norm(get(v, 'available'));
+          var url = String(get(v, 'url') || '').trim();
+          var d = get(v, 'date');
+          var raw = {
+            name: nm, brand: get(v, 'brand'), model: get(v, 'model'), category: cat || DEFAULT_CATEGORIES[DEFAULT_CATEGORIES.length - 1],
+            store: String(get(v, 'store') || '').trim() || 'Não informada',
+            url: /^https?:\/\//i.test(url) ? url : 'https://legado.invalid/' + encodeURIComponent(name) + '/' + it.row,
+            image: /^https?:\/\//i.test(String(get(v, 'image'))) ? get(v, 'image') : '',
+            currency: String(get(v, 'currency') || 'BRL').toUpperCase(), price: setup_parseMoney(get(v, 'price')),
+            announcedOldPrice: setup_parseMoney(get(v, 'oldPrice')), shippingBRL: setup_parseMoney(get(v, 'shipping')),
+            available: avRaw ? !/(indispon|esgot|sem estoque|nao|false|out)/.test(avRaw) : undefined,
+            checkedAt: d instanceof Date ? d.toISOString() : (d && !isNaN(new Date(d)) ? new Date(d).toISOString() : undefined),
+            notes: [get(v, 'notes'), 'Migrado de "' + name + '" linha ' + it.row].filter(Boolean).join(' — '), source: 'legado'
+          };
+          var n = ing_normalize(raw, fxCache, { skipScope: true });
+          if (!n.ok) { s.errors.push('Linha ' + it.row + ': ' + n.reason); return; }
+          var res = ing_record(n.item, histIdx);
+          var patch = { legacyKey: res.product.legacyKey || (name + ':' + it.row) };
+          if (blocked) { patch.status = 'archived'; s.outOfScope++; }
+          else if (guessed && !cat) { patch.status = 'review'; s.review++; }
+          db_update('Produtos', res.product, patch);
+          s.migrated++;
+        } catch (e) { s.errors.push('Linha ' + it.row + ': ' + (e.message || e)); }
+      });
+      return s;
+    });
+    props.setProperty(doneKey, String(values.length));
+    stats.errors = stats.errors.slice(0, 50);
+    logAction(null, 'legacy_migration', stats);
+    out.push(stats);
+  });
+  return out;
+}
