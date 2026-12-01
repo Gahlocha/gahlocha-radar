@@ -1,4 +1,4 @@
-import { h } from './util.js';
+import { h } from './util.js?v=1.4.5';
 
 /** Logo quadrado oficial (imagem fornecida pelo dono do projeto). */
 export function logo(size = 32) {

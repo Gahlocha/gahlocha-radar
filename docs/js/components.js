@@ -1,8 +1,8 @@
-import { h, clear, icon, money, pct, dateTime, ago, toast, modal, form, spinner, empty } from './util.js';
-import { api } from './api.js';
-import { state } from './state.js';
-import { rangeStats, discountInfo } from './stats.js';
-import { priceChart } from './chart.js';
+import { h, clear, icon, money, pct, dateTime, ago, toast, modal, form, spinner, empty } from './util.js?v=1.4.5';
+import { api } from './api.js?v=1.4.5';
+import { state } from './state.js?v=1.4.5';
+import { rangeStats, discountInfo } from './stats.js?v=1.4.5';
+import { priceChart } from './chart.js?v=1.4.5';
 
 const PLACEHOLDER = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#1d1628"/>' +

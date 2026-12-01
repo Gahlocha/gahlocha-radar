@@ -1,4 +1,4 @@
-import { h, money, dateShort } from './util.js';
+import { h, money, dateShort } from './util.js?v=1.4.5';
 
 /** Gráfico de degraus em SVG (sem dependências). points: [{t, v, available}] */
 export function priceChart(points, { width = 640, height = 220 } = {}) {

@@ -1,7 +1,7 @@
-import { h, clear, icon, form, toast, money, dateTime, spinner, empty, confirmBox } from '../util.js';
-import { api, session } from '../api.js';
-import { state } from '../state.js';
-import { productImage } from '../components.js';
+import { h, clear, icon, form, toast, money, dateTime, spinner, empty, confirmBox } from '../util.js?v=1.4.5';
+import { api, session } from '../api.js?v=1.4.5';
+import { state } from '../state.js?v=1.4.5';
+import { productImage } from '../components.js?v=1.4.5';
 
 /* ---------- + Novo produto ---------- */
 export async function newProductView(root) {

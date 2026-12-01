@@ -1,6 +1,6 @@
-import { h, clear, form, toast } from '../util.js';
-import { api, session } from '../api.js';
-import { logo, logoBig } from '../logo.js';
+import { h, clear, form, toast } from '../util.js?v=1.4.5';
+import { api, session } from '../api.js?v=1.4.5';
+import { logo, logoBig } from '../logo.js?v=1.4.5';
 
 export function authView(root, { onLogin }) {
   const panel = h('div', { class: 'auth-panel' });

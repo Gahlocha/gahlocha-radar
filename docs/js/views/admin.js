@@ -1,8 +1,8 @@
-import { h, clear, icon, form, toast, modal, money, dateTime, ago, spinner, empty, confirmBox, debounce } from '../util.js';
-import { api } from '../api.js';
-import { state } from '../state.js';
-import { productImage } from '../components.js';
-import { parseCsv, toCsv } from '../csv.js';
+import { h, clear, icon, form, toast, modal, money, dateTime, ago, spinner, empty, confirmBox, debounce } from '../util.js?v=1.4.5';
+import { api } from '../api.js?v=1.4.5';
+import { state } from '../state.js?v=1.4.5';
+import { productImage } from '../components.js?v=1.4.5';
+import { parseCsv, toCsv } from '../csv.js?v=1.4.5';
 
 const TABS = [
   ['usuarios', 'Usuários', 'admin', usersTab],

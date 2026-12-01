@@ -2,13 +2,14 @@
   "name": "gahlocha-radar",
   "version": "1.0.0",
   "private": true,
-  "description": "Gahlocha Radar — monitoramento de preços de acessórios (GitHub Pages + Google Apps Script + Google Sheets)",
+  "description": "Gahlocha Radar \u2014 monitoramento de pre\u00e7os de acess\u00f3rios (GitHub Pages + Google Apps Script + Google Sheets)",
   "scripts": {
     "dev": "node tools/dev-server.js --seed",
     "build": "node tools/build-single.js",
     "test": "node --test tests/backend.test.js tests/queue.test.js tests/frontend.test.mjs",
     "e2e": "python3 tests/e2e.py",
-    "push:backend": "clasp push"
+    "push:backend": "clasp push",
+    "stamp": "node tools/stamp.js"
   },
   "license": "UNLICENSED"
 }

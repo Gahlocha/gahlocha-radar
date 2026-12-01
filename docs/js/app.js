@@ -1,14 +1,14 @@
-import { h, clear, icon, toast, spinner, empty } from './util.js';
-import { api, session } from './api.js';
-import { state } from './state.js';
-import { logo } from './logo.js';
-import { authView, mustChangeView } from './views/auth.js';
-import { dashboardView } from './views/dashboard.js';
-import { catalogView } from './views/catalog.js';
-import { newProductView, prefsView, reportView, logout } from './views/user.js';
-import { adminView } from './views/admin.js';
-import { storesView } from './views/stores.js';
-import { openProduct } from './components.js';
+import { h, clear, icon, toast, spinner, empty } from './util.js?v=1.4.5';
+import { api, session } from './api.js?v=1.4.5';
+import { state } from './state.js?v=1.4.5';
+import { logo } from './logo.js?v=1.4.5';
+import { authView, mustChangeView } from './views/auth.js?v=1.4.5';
+import { dashboardView } from './views/dashboard.js?v=1.4.5';
+import { catalogView } from './views/catalog.js?v=1.4.5';
+import { newProductView, prefsView, reportView, logout } from './views/user.js?v=1.4.5';
+import { adminView } from './views/admin.js?v=1.4.5';
+import { storesView } from './views/stores.js?v=1.4.5';
+import { openProduct } from './components.js?v=1.4.5';
 
 const app = document.getElementById('app');
 

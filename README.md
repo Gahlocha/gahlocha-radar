@@ -161,7 +161,7 @@ Cobertura dos testes: login/logout, expiração de sessão, bloqueio por tentati
 ## 6. Manutenção
 
 - **Atualizar o backend em produção (mantendo a URL):** `npm run build` gera `backend/dist/Radar.gs`. Cole esse arquivo no `Código.gs` do Apps Script, salve, execute `setup()` uma vez (ele instala ou atualiza os gatilhos sem duplicar) e, em **Implantar → Gerenciar implantações → editar → Nova versão**, publique. Ou: cole os arquivos (ou `clasp push`) e, em **Implantar → Gerenciar implantações**, edite a implantação existente → *Nova versão*. A URL continua a mesma. Ao mudar `APP.VERSION`, as novas colunas são criadas automaticamente na primeira chamada.
-- **Atualizar o frontend:** faça commit em `docs/`; o Pages publica em ~1 minuto.
+- **Atualizar o frontend:** rode `npm run stamp -- <versão>` (carimba a versão nos imports para o celular não usar arquivos antigos do cache) e faça commit em `docs/`. O Pages publica em ~1 minuto.
 - **Login lento?** Reduza `pbkdf2Iterations` (mínimo 5.000) em Admin → Alertas e config.
 - **Crescimento:** o Sheets aguenta dezenas de milhares de produtos com histórico em intervalos. Se precisar de mais, a camada `Db.gs` isola o acesso e pode ser trocada (ex.: Firestore/Supabase) sem mudar o frontend.
 - **Backup:** Admin → Importar/Exportar, ou *Arquivo → Fazer uma cópia* da planilha.

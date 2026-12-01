@@ -1,6 +1,6 @@
-import { h, clear, icon, form, toast, dateTime, spinner, empty, debounce } from '../util.js';
-import { api } from '../api.js';
-import { state } from '../state.js';
+import { h, clear, icon, form, toast, dateTime, spinner, empty, debounce } from '../util.js?v=1.4.5';
+import { api } from '../api.js?v=1.4.5';
+import { state } from '../state.js?v=1.4.5';
 
 const STATUS = { pending: 'Em análise', approved: 'Ativa', rejected: 'Recusada' };
 const FLAG = { BR: '🇧🇷', US: '🇺🇸', CN: '🇨🇳', PY: '🇵🇾', PT: '🇵🇹', ES: '🇪🇸', AR: '🇦🇷', UK: '🇬🇧', GB: '🇬🇧', DE: '🇩🇪', JP: '🇯🇵', HK: '🇭🇰', TW: '🇹🇼' };

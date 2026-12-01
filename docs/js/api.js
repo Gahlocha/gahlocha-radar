@@ -1,4 +1,4 @@
-import { API_URL } from './config.js';
+import { API_URL } from './config.js?v=1.4.5';
 
 const TOKEN_KEY = 'gr_token';
 const listeners = new Set();

@@ -1,7 +1,7 @@
-import { h, clear, icon, debounce, spinner, empty, modal } from '../util.js';
-import { api } from '../api.js';
-import { productCard, refreshButton } from '../components.js';
-import { state } from '../state.js';
+import { h, clear, icon, debounce, spinner, empty, modal } from '../util.js?v=1.4.5';
+import { api } from '../api.js?v=1.4.5';
+import { productCard, refreshButton } from '../components.js?v=1.4.5';
+import { state } from '../state.js?v=1.4.5';
 
 const QUICK = [
   ['verifiedOnly', 'Queda comprovada'], ['historicLow', 'Menor preço'], ['availability', 'Em estoque', 'in'],
