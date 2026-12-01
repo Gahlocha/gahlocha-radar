@@ -1,8 +1,9 @@
+/** @OnlyCurrentDoc */
+
 /**
  * Gahlocha Radar — configuração e esquema de dados.
  *
  * Segredos (nunca no código): ficam em Propriedades do Script
- *   SPREADSHEET_ID            ID da planilha (opcional se o script estiver vinculado a ela)
  *   INGEST_KEY                chave da automação diária (POST action=ingest)
  *   BOOTSTRAP_ADMIN_USER      usuário do primeiro administrador (consumido no setup)
  *   BOOTSTRAP_ADMIN_PASSWORD  senha inicial do primeiro administrador (apagada após o setup)

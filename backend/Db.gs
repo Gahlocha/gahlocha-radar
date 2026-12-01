@@ -10,9 +10,9 @@ var _SS = null;
 
 function db_ss() {
   if (_SS) return _SS;
-  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  _SS = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
-  if (!_SS) throw new AppError('config', 'Planilha não configurada (defina SPREADSHEET_ID).');
+  // Script vinculado à planilha: acesso SOMENTE a este arquivo (escopo spreadsheets.currentonly).
+  _SS = SpreadsheetApp.getActiveSpreadsheet();
+  if (!_SS) throw new AppError('config', 'Abra o Apps Script pela planilha (Extensões → Apps Script).');
   return _SS;
 }
 

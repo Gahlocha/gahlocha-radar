@@ -318,3 +318,31 @@ test('integração Mercado Livre usa a API oficial e grava histórico', () => {
   const p = rt.ctx.db_all('Produtos')[0];
   assert.equal(p.priceBRL, 199.9); assert.equal(p.shippingBRL, 0); assert.equal(p.announcedDiscountPct, 20.01);
 });
+
+test('migração da planilha real (Historico_GPTAirsoft: Página1 + Preferências)', () => {
+  const ss = new Spreadsheet();
+  ss.insertSheet('Página1').data = [
+    ['Data da pesquisa', 'Categoria', 'Produto', 'Loja', 'Moeda', 'Preço original', 'Preço em reais', 'Menor preço histórico', 'Maior preço histórico', 'Desconto real (%)', 'Frete', 'Link', 'Disponibilidade'],
+    ['2026-11-30', 'Filmagem', 'Telesin GP-BPM-003 J-Hook duplo', 'FUNPro', 'BRL', '75,90', '75,90', '75,90', '75,90', '', 'Não consultado', 'https://funpro.com.br/p/1', 'Estoque divergente; confirmar; primeira observação'],
+    ['2026-11-30', 'Proteção HPA', 'Capa Exalt 48ci alumínio preta', 'Bravo Paintball', 'BRL', '73,90', '73,90', '', '', '', 'Não consultado', 'https://bravo/2', 'Anunciado; Pix R$ 70,21'],
+    ['2026-11-30', 'Proteção facial', 'Dye i4/i5 Northern Fire', 'Bravo Paintball', 'BRL', '349,95', '349,95', '', '', '', '', 'https://bravo/3', 'Fora de estoque; primeira observação'],
+    ['2026-11-30', 'Vestuário', 'Cinto BDU 45 mm Bélica', 'Bravus Airsoft', 'BRL', '97,33', '97,33', '', '', '', '', 'https://bravus/4', 'Anunciado'],
+    ['2026-11-30', 'Transporte', 'Pochete resistente à água', 'Bravus', 'BRL', '80,94', '80,94', '', '', '', '', 'https://bravus/5', ''],
+    ['2026-11-30', 'Filmagem', 'Carregador duplo HERO 5/6/7/8 Black', 'GoProfissa', 'USD', '20', '110,00', '', '', '', '', 'https://gp/6', '']
+  ];
+  ss.insertSheet('Preferências').data = [['Produto ou categoria', 'Não tenho interesse', 'Observação'], ['Cinto BDU 45 mm Bélica', true, ''], ['Pochete resistente à água', false, '']];
+  const rt = boot({ spreadsheet: ss });
+  const P = Object.fromEntries(rt.ctx.db_all('Produtos').map((p) => [p.name, p]));
+  assert.equal(Object.keys(P).length, 6);
+  assert.equal(P['Telesin GP-BPM-003 J-Hook duplo'].category, 'Suportes para câmeras');
+  assert.equal(P['Capa Exalt 48ci alumínio preta'].category, 'Bolsas e suportes de transporte HPA');
+  assert.equal(P['Dye i4/i5 Northern Fire'].category, 'Proteção facial');
+  assert.equal(P['Dye i4/i5 Northern Fire'].available, false);
+  assert.equal(P['Cinto BDU 45 mm Bélica'].category, 'Cintos e vestuário');
+  assert.equal(P['Pochete resistente à água'].category, 'Organização e transporte');
+  const hero = P['Carregador duplo HERO 5/6/7/8 Black'];
+  assert.equal(hero.category, 'Filmagem GoPro'); assert.equal(hero.price, 20); assert.equal(hero.priceBRL, 110); assert.equal(hero.status, 'active');
+  assert.ok(rt.ctx.db_all('Lojas').some((l) => l.name === 'FUNPro'), 'lojas novas cadastradas');
+  const ignored = rt.call('products.list', { ignoredOnly: true }, rt.admin).data.items.map((p) => p.name);
+  assert.deepEqual(ignored, ['Cinto BDU 45 mm Bélica']);
+});

@@ -789,11 +789,12 @@ function cat_meta() {
 
 /* ======================= Config.gs ======================= */
 
+/** @OnlyCurrentDoc */
+
 /**
  * Gahlocha Radar — configuração e esquema de dados.
  *
  * Segredos (nunca no código): ficam em Propriedades do Script
- *   SPREADSHEET_ID            ID da planilha (opcional se o script estiver vinculado a ela)
  *   INGEST_KEY                chave da automação diária (POST action=ingest)
  *   BOOTSTRAP_ADMIN_USER      usuário do primeiro administrador (consumido no setup)
  *   BOOTSTRAP_ADMIN_PASSWORD  senha inicial do primeiro administrador (apagada após o setup)
@@ -910,9 +911,9 @@ var _SS = null;
 
 function db_ss() {
   if (_SS) return _SS;
-  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  _SS = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
-  if (!_SS) throw new AppError('config', 'Planilha não configurada (defina SPREADSHEET_ID).');
+  // Script vinculado à planilha: acesso SOMENTE a este arquivo (escopo spreadsheets.currentonly).
+  _SS = SpreadsheetApp.getActiveSpreadsheet();
+  if (!_SS) throw new AppError('config', 'Abra o Apps Script pela planilha (Extensões → Apps Script).');
   return _SS;
 }
 
@@ -1221,6 +1222,7 @@ function ing_record(it, histIdx) {
     histRow.productId = p.id;
     histIdx[p.id] = db_insert('Historico', histRow);
     ing_brandEnsure(it.brand);
+    ing_storeEnsure(it.store);
     return { result: 'created', product: p };
   }
 
@@ -1263,6 +1265,12 @@ function ing_record(it, histIdx) {
   histIdx[p.id] = db_insert('Historico', histRow);
   db_update('Produtos', p, patch);
   return { result: 'updated', product: p };
+}
+
+function ing_storeEnsure(store) {
+  if (!store || store === 'Não informada' || store === 'A definir') return;
+  var n = norm(store);
+  if (!db_find('Lojas', function (l) { return norm(l.name) === n; })) db_insert('Lojas', { id: db_newId('l'), name: store, country: '', currency: 'BRL', url: '', adapter: 'manual', active: true, notes: 'Criada automaticamente' });
 }
 
 function ing_brandEnsure(brand) {
@@ -1803,10 +1811,11 @@ var LEGACY_COLS = {
   store: ['loja', 'store', 'site', 'marketplace', 'vendedor', 'plataforma'],
   url: ['link', 'url', 'endereco', 'link do produto', 'link da oferta'],
   image: ['foto', 'imagem', 'image', 'img', 'link da foto', 'url da imagem'],
-  price: ['preco', 'preco atual', 'valor', 'price', 'preco brl', 'preco r', 'valor atual'],
+  price: ['preco', 'preco atual', 'valor', 'price', 'preco original', 'valor atual'],
+  priceBRL: ['preco em reais', 'preco brl', 'preco r', 'valor em reais'],
   oldPrice: ['preco anterior', 'preco original', 'preco antigo', 'de', 'preco de', 'valor anterior'],
   currency: ['moeda', 'currency'],
-  date: ['data', 'data da consulta', 'data consulta', 'atualizado em', 'ultima consulta', 'date', 'consultado em'],
+  date: ['data', 'data da pesquisa', 'data da consulta', 'data consulta', 'atualizado em', 'ultima consulta', 'date', 'consultado em'],
   available: ['disponibilidade', 'estoque', 'disponivel', 'em estoque', 'status'],
   shipping: ['frete', 'shipping'],
   notes: ['observacoes', 'obs', 'notas', 'notes', 'comentarios']
@@ -1816,9 +1825,11 @@ var LEGACY_CATEGORY_GUESS = [
   [/dye|lente/, 'Máscaras e lentes Dye'], [/mascara|goggle|facial|rosto/, 'Proteção facial'],
   [/hpa|garrafa|cilindro.*(bolsa|capa|suporte)|tank (pouch|cover)/, 'Bolsas e suportes de transporte HPA'],
   [/luva/, 'Luvas'], [/mochila|backpack/, 'Mochilas'], [/cinto|harness|calca|camisa|jersey|vestu|bone|uniforme/, 'Cintos e vestuário'],
-  [/gopro/, 'Filmagem GoPro'], [/runcam/, 'Filmagem RunCam'], [/suporte|mount|montagem/, 'Suportes para câmeras'],
+  [/gopro/, 'Filmagem GoPro'], [/runcam/, 'Filmagem RunCam'], [/suporte|mount|montagem|j hook/, 'Suportes para câmeras'],
   [/patch|adesivo|sticker|decor|skin/, 'Personalizações decorativas (não funcionais)'],
-  [/joelheira|cotoveleira|colete|protetor|capacete|helmet/, 'Equipamentos de proteção'], [/bolsa|case|estojo|organiz|bag/, 'Organização e transporte']
+  [/joelheira|cotoveleira|colete|protetor|capacete|helmet/, 'Equipamentos de proteção'], [/bolsa|bolso|pochete|case|estojo|organiz|bag|caixa/, 'Organização e transporte'],
+  [/hero|telesin|j hook|camera/, 'Filmagem GoPro'], [/chapeu|boonie|bone/, 'Cintos e vestuário'],
+  [/filmagem/, 'Filmagem GoPro'], [/transporte/, 'Organização e transporte'], [/vestuario/, 'Cintos e vestuário'], [/protecao/, 'Equipamentos de proteção']
 ];
 
 function setup_parseMoney(v) {
@@ -1853,6 +1864,8 @@ function setup_migrateLegacy() {
     var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
     if (lastRow < 2 || !lastCol) return;
     var values = sh.getRange(1, 1, lastRow, lastCol).getValues();
+    var hn = values[0].map(norm);
+    if (hn.indexOf('nao tenho interesse') >= 0) { out.push(setup_migrateLegacyPrefs(name, values, hn)); return; }
     var map = setup_mapHeaders(values[0]);
     if (map.name === undefined || (map.url === undefined && map.price === undefined)) { out.push({ sheet: name, skipped: 'Cabeçalhos não reconhecidos' }); return; }
     var doneKey = 'LEGACY_DONE:' + name;
@@ -1888,10 +1901,11 @@ function setup_migrateLegacy() {
             url: /^https?:\/\//i.test(url) ? url : 'https://legado.invalid/' + encodeURIComponent(name) + '/' + it.row,
             image: /^https?:\/\//i.test(String(get(v, 'image'))) ? get(v, 'image') : '',
             currency: String(get(v, 'currency') || 'BRL').toUpperCase(), price: setup_parseMoney(get(v, 'price')),
+            priceBRL: setup_parseMoney(get(v, 'priceBRL')),
             announcedOldPrice: setup_parseMoney(get(v, 'oldPrice')), shippingBRL: setup_parseMoney(get(v, 'shipping')),
-            available: avRaw ? !/(indispon|esgot|sem estoque|nao|false|out)/.test(avRaw) : undefined,
+            available: avRaw ? !/(indispon|esgot|sem estoque|fora de estoque|nao disponivel|false|out of stock)/.test(avRaw) : undefined,
             checkedAt: d instanceof Date ? d.toISOString() : (d && !isNaN(new Date(d)) ? new Date(d).toISOString() : undefined),
-            notes: [get(v, 'notes'), 'Migrado de "' + name + '" linha ' + it.row].filter(Boolean).join(' — '), source: 'legado'
+            notes: [get(v, 'notes'), get(v, 'available') ? 'Disponibilidade: ' + get(v, 'available') : '', 'Migrado de "' + name + '" linha ' + it.row].filter(Boolean).join(' — '), source: 'legado'
           };
           var n = ing_normalize(raw, fxCache, { skipScope: true });
           if (!n.ok) { s.errors.push('Linha ' + it.row + ': ' + n.reason); return; }
@@ -1911,4 +1925,22 @@ function setup_migrateLegacy() {
     out.push(stats);
   });
   return out;
+}
+
+/** Aba antiga de preferências ("Produto ou categoria" | "Não tenho interesse"): aplica aos administradores. */
+function setup_migrateLegacyPrefs(sheetName, values, hn) {
+  var nameCol = hn.indexOf('produto ou categoria') >= 0 ? hn.indexOf('produto ou categoria') : 0;
+  var flagCol = hn.indexOf('nao tenho interesse');
+  var names = {};
+  values.slice(1).forEach(function (r) { if (r[flagCol] === true || norm(r[flagCol]) === 'true' || norm(r[flagCol]) === 'sim') names[norm(r[nameCol])] = 1; });
+  var cats = db_all('Categorias').map(function (c) { return c.name; });
+  var ids = db_filter('Produtos', function (p) { return names[norm(p.name)]; }).map(function (p) { return p.id; });
+  var hideCats = cats.filter(function (c) { return names[norm(c)]; });
+  db_filter('Usuarios', function (u) { return u.role === 'admin'; }).forEach(function (u) {
+    var p = prefs_get(u.id);
+    ids.forEach(function (id) { if (p.ignoredProducts.indexOf(id) < 0) p.ignoredProducts.push(id); });
+    hideCats.forEach(function (c) { if (p.hiddenCategories.indexOf(c) < 0) p.hiddenCategories.push(c); });
+    prefs_patch(u.id, { ignoredProducts: p.ignoredProducts, hiddenCategories: p.hiddenCategories });
+  });
+  return { sheet: sheetName, ignoredProducts: ids.length, hiddenCategories: hideCats.length, note: 'Aplicado aos administradores' };
 }

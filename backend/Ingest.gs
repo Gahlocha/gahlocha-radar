@@ -144,6 +144,7 @@ function ing_record(it, histIdx) {
     histRow.productId = p.id;
     histIdx[p.id] = db_insert('Historico', histRow);
     ing_brandEnsure(it.brand);
+    ing_storeEnsure(it.store);
     return { result: 'created', product: p };
   }
 
@@ -186,6 +187,12 @@ function ing_record(it, histIdx) {
   histIdx[p.id] = db_insert('Historico', histRow);
   db_update('Produtos', p, patch);
   return { result: 'updated', product: p };
+}
+
+function ing_storeEnsure(store) {
+  if (!store || store === 'Não informada' || store === 'A definir') return;
+  var n = norm(store);
+  if (!db_find('Lojas', function (l) { return norm(l.name) === n; })) db_insert('Lojas', { id: db_newId('l'), name: store, country: '', currency: 'BRL', url: '', adapter: 'manual', active: true, notes: 'Criada automaticamente' });
 }
 
 function ing_brandEnsure(brand) {

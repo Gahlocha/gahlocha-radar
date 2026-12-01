@@ -48,6 +48,7 @@ Gatilhos do Apps Script: 9h API oficial do Mercado Livre · 10h relatório conso
 - Autorização validada no backend em toda chamada (papéis `user`, `curator`, `admin`). Troca de senha obrigatória no primeiro acesso do admin.
 - Proteção contra injeção de fórmulas na planilha e no CSV exportado; todo texto entra no DOM via `textContent`; CSP restritiva; links só `http/https`.
 - Segredos ficam nas **Propriedades do Script**, nunca no repositório.
+- **Proteção da conta Google:** o script é vinculado à planilha e marcado `@OnlyCurrentDoc`. Ele pede só três permissões: acessar **apenas esta planilha** (`spreadsheets.currentonly`), fazer requisições externas (cotação e API do Mercado Livre) e criar os gatilhos diários. Ele **não** tem acesso ao Gmail, ao Drive, aos contatos nem às outras planilhas. O envio de e-mail vem desligado e só funciona se você acrescentar o escopo `script.send_mail` de propósito.
 
 > Limitação do Apps Script: não há IP do cliente, então os limites de tentativa são por usuário e globais. O token fica no `localStorage` ("manter conectado") ou `sessionStorage`; a CSP e a ausência de `innerHTML` com dados reduzem o risco de XSS.
 
@@ -68,7 +69,6 @@ Gatilhos do Apps Script: 9h API oficial do Mercado Livre · 10h relatório conso
    | `BOOTSTRAP_ADMIN_PASSWORD` | senha inicial (≥ 8, letras e números) — é apagada após o setup |
    | `INGEST_KEY` | chave longa aleatória (≥ 24 caracteres) para a automação |
    | `ML_ACCESS_TOKEN` | *(opcional)* token oficial da API do Mercado Livre |
-   | `SPREADSHEET_ID` | *(só se o script não for vinculado à planilha)* |
 
 4. No editor, selecione a função **`setup`** e clique em **Executar**. Autorize os escopos. O log mostra: abas criadas, abas antigas renomeadas para "(legado)" se houver conflito de nome, administrador criado, resultado da migração e gatilhos instalados.
 5. **Implantar → Nova implantação → App da Web**: executar como **você**, acesso **Qualquer pessoa**. Copie a URL terminada em `/exec`.

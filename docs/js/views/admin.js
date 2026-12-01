@@ -226,7 +226,7 @@ async function configTab(el) {
         { name: 'siteUrl', label: 'Link permanente do Radar', type: 'url', value: c.siteUrl, required: true },
         { name: 'priorityDiscountPct', label: 'Prioridade para quedas acima de (%)', type: 'number', value: c.priorityDiscountPct },
         { name: 'reportHour', label: 'Hora do relatório consolidado (0–23)', type: 'number', value: c.reportHour, hint: 'A pesquisa da automação é às 9h; o relatório roda depois.' },
-        { name: 'reportEmailEnabled', label: 'Enviar relatório por e-mail', type: 'checkbox', value: c.reportEmailEnabled === 'true' },
+        { name: 'reportEmailEnabled', label: 'Enviar relatório por e-mail (exige liberar o escopo de e-mail no Apps Script; desativado por segurança)', type: 'checkbox', value: c.reportEmailEnabled === 'true' },
         { name: 'dailyDiscoveryTarget', label: 'Meta de novos produtos/dia', type: 'number', value: c.dailyDiscoveryTarget }
       ], { onSubmit: async (d) => { d.reportEmailEnabled = String(d.reportEmailEnabled); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
       h('div', { class: 'form-actions' },
