@@ -58,6 +58,7 @@ export function productCard(p, { onChange } = {}) {
   const tags = [];
   if (p.isNew) tags.push(h('span', { class: 'tag tag-new' }, 'Novo'));
   if (p.backInStockToday) tags.push(h('span', { class: 'tag tag-stock' }, 'Voltou'));
+  if (p.refreshPending) tags.push(h('span', { class: 'tag tag-queue' }, 'Atualização pedida'));
   return clear(card,
     h('div', { class: 'card-media', onclick: () => openProduct(p.id, { onChange }) }, productImage(p), h('div', { class: 'card-badges' }, discountBadge(p), tags)),
     h('div', { class: 'card-body' },
@@ -179,4 +180,31 @@ function alertTab(p, onChange) {
         onChange && onChange(p, 'alert');
       }
     }));
+}
+
+/** Botão "Atualizar meus produtos" (favoritos + alertas), 1x por dia por usuário. */
+export function refreshButton(onDone) {
+  const info = h('span', { class: 'muted small refresh-info' });
+  const btn = h('button', { class: 'btn btn-ghost' }, icon('refresh', 16), ' Atualizar meus produtos');
+  const hourTxt = (hh) => (hh === null || hh === undefined ? 'na próxima rodada' : `até ${String(hh).padStart(2, '0')}h`);
+  const paint = (st) => {
+    btn.disabled = st.usedToday && !st.isAdmin;
+    info.textContent = st.pending ? `${st.pending} na fila · previsão ${hourTxt(st.nextRunHour)}` : (st.usedToday ? 'Já pedido hoje' : `${st.products} produto(s): favoritos e alertas`);
+  };
+  api('refresh.status').then((st) => paint(Object.assign(st, { isAdmin: false }))).catch(() => {});
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; btn.classList.add('loading');
+    try {
+      const r = await api('refresh.request');
+      const parts = [];
+      if (r.updatedNow) parts.push(`${r.updatedNow} atualizado(s) agora (Mercado Livre)`);
+      if (r.queued) parts.push(`${r.queued} na fila, previsão ${hourTxt(r.nextRunHour)}`);
+      if (r.alreadyQueued) parts.push(`${r.alreadyQueued} já estavam na fila`);
+      toast(parts.join(' · ') || 'Pedido registrado', 'ok');
+      paint(Object.assign(await api('refresh.status'), { isAdmin: false }));
+      onDone && onDone();
+    } catch (e) { toast(e.message, 'error'); btn.disabled = false; }
+    finally { btn.classList.remove('loading'); }
+  });
+  return h('div', { class: 'refresh-box' }, btn, info);
 }

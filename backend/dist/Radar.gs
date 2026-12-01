@@ -288,7 +288,7 @@ function adm_runs(ctx) {
 }
 
 var ADM_CONFIG_KEYS = ['siteUrl', 'sessionHours', 'pbkdf2Iterations', 'priorityDiscountPct', 'reportHour', 'reportEmailEnabled',
-  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'blockedTerms', 'fxFallbackApi'];
+  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'blockedTerms', 'fxFallbackApi'];
 
 function adm_configGet(ctx) {
   auth_requireRole(ctx, 'admin');
@@ -361,11 +361,13 @@ var ROUTES = {
                               var r = ing_batch(d.items, 'automacao', null);
                               if (d.finalize) { var rep = rep_dailyJob(); r.report = rep_text(Object.assign({ priceAlerts: [] }, rep.content)); }
                               return r; } },
+  'queue.export':         { level: 'key', fn: function () { return q_export(); } },
   'report.text':          { level: 'key', fn: function () { var l = rep_lastReport(); return { text: l ? rep_text(Object.assign({ priceAlerts: [] }, l.content)) : '' }; } },
   'catalog.export':       { level: 'key', fn: function () {
                               // Lista para a automação atualizar preços (sem dados de usuários).
+                              var pend = q_pendingSet();
                               return db_filter('Produtos', function (p) { return p.status === 'active' || p.status === 'watching'; }).map(function (p) {
-                                return { productId: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store, url: p.url,
+                                return { productId: p.id, priority: !!pend[p.id], name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store, url: p.url,
                                   currency: p.currency, lastPrice: p.price, lastPriceBRL: p.priceBRL, available: p.available, lastCheckedAt: p.lastCheckedAt };
                               }); } },
 
@@ -384,6 +386,8 @@ var ROUTES = {
   'prefs.priceAlert':     { level: 'user', fn: function (c, d) { return prefs_setPriceAlert(c, d); } },
   'requests.create':      { level: 'user', fn: function (c, d) { return req_create(c, d); } },
   'requests.mine':        { level: 'user', fn: function (c) { return req_mine(c); } },
+  'refresh.status':       { level: 'user', fn: function (c) { return q_status(c); } },
+  'refresh.request':      { level: 'user', fn: function (c) { return q_request(c); } },
   'report.latest':        { level: 'user', fn: function (c) { return rep_latestForUser(c); } },
 
   'requests.list':        { level: 'curator', fn: function (c, d) { return req_list(c, d); } },
@@ -644,7 +648,7 @@ function norm(s) {
 
 function cat_visibleStatus(p) { return p.status === 'active' || p.status === 'watching'; }
 
-function cat_publicProduct(p, prefs, favSet, alertMap) {
+function cat_publicProduct(p, prefs, favSet, alertMap, pendingSet) {
   var today = todayKey();
   return {
     id: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store,
@@ -660,7 +664,8 @@ function cat_publicProduct(p, prefs, favSet, alertMap) {
     backInStockToday: dayKey(p.backInStockAt) === today,
     favorite: favSet ? !!favSet[p.id] : false,
     ignored: prefs ? (prefs.ignoredProducts || []).indexOf(p.id) >= 0 : false,
-    alertPrice: alertMap && alertMap[p.id] ? alertMap[p.id].targetPrice : null
+    alertPrice: alertMap && alertMap[p.id] ? alertMap[p.id].targetPrice : null,
+    refreshPending: pendingSet ? !!pendingSet[p.id] : false
   };
 }
 
@@ -725,12 +730,12 @@ function cat_userContext(user) {
   db_filter('Favoritos', function (f) { return f.userId === user.id; }).forEach(function (f) { favSet[f.productId] = true; });
   var alertMap = {};
   db_filter('Alertas', function (a) { return a.userId === user.id && a.active; }).forEach(function (a) { alertMap[a.productId] = a; });
-  return { prefs: prefs, favSet: favSet, alertMap: alertMap };
+  return { prefs: prefs, favSet: favSet, alertMap: alertMap, pending: q_pendingSet() };
 }
 
 function cat_userProducts(user) {
   var c = cat_userContext(user);
-  return db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap); });
+  return db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending); });
 }
 
 function cat_list(ctx, f) {
@@ -781,7 +786,7 @@ function cat_detail(ctx, data) {
       .map(function (o) { return cat_publicProduct(o, c.prefs, c.favSet, c.alertMap); })
       .sort(function (a, b) { return (a.priceBRL === null ? Infinity : a.priceBRL + (a.shippingBRL || 0)) - (b.priceBRL === null ? Infinity : b.priceBRL + (b.shippingBRL || 0)); });
   }
-  return { product: cat_publicProduct(p, c.prefs, c.favSet, c.alertMap), history: history, compare: compare };
+  return { product: cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending), history: history, compare: compare };
 }
 
 function cat_meta() {
@@ -815,7 +820,7 @@ function cat_meta() {
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,
@@ -868,6 +873,7 @@ var SCHEMA = {
     id: 's', startedAt: 'd', finishedAt: 'd', source: 's', received: 'n', created: 'n', updated: 'n',
     unchanged: 'n', rejected: 'n', status: 's', message: 's'
   },
+  Fila: { id: 's', productId: 's', userId: 's', username: 's', requestedAt: 'd', status: 's', doneAt: 'd' },
   Relatorios: { id: 's', date: 's', createdAt: 'd', content: 'j', recipients: 'n' },
   Config: { key: 's', value: 's' }
 };
@@ -899,6 +905,7 @@ var DEFAULT_CONFIG = {
   reportEmailEnabled: 'false',
   allowSelfServiceReset: 'false',
   dailyDiscoveryTarget: '50',
+  queueHours: '9,12,15,18,21',   // horários das rodadas do GPT que processam a fila
   // Termos que bloqueiam itens fora do escopo (armas, réplicas e componentes funcionais).
   blockedTerms: 'arma,armas,rifle,fuzil,pistola,revólver,revolver,réplica,replica,marcador,airsoft gun,' +
     'gearbox,hop-up,hop up,bucking,cano de precisão,inner barrel,pistão,piston,engrenagem,gatilho,mosfet,' +
@@ -1297,14 +1304,16 @@ function ing_batch(items, source, user) {
     db_reset();
     var run = db_insert('Pesquisas', { id: db_newId('r'), startedAt: nowIso(), source: source, received: items.length, status: 'running' });
     var stats = { received: items.length, created: 0, updated: 0, unchanged: 0, rejected: 0, rejections: [], createdIds: [] };
-    var fxCache = {}, histIdx = ing_lastHistoryIndex();
+    var fxCache = {}, histIdx = ing_lastHistoryIndex(), touched = [];
     items.forEach(function (raw) {
       var n = ing_normalize(Object.assign({ source: source }, raw || {}), fxCache);
       if (!n.ok) { stats.rejected++; stats.rejections.push({ name: n.name || '', reason: n.reason }); return; }
       var r = ing_record(n.item, histIdx);
       stats[r.result]++;
+      touched.push(r.product.id);
       if (r.result === 'created') stats.createdIds.push(r.product.id);
     });
+    q_markDone(touched);
     db_update('Pesquisas', run, { finishedAt: nowIso(), created: stats.created, updated: stats.updated, unchanged: stats.unchanged,
       rejected: stats.rejected, status: 'ok', message: stats.rejections.slice(0, 20).map(function (r) { return r.name + ': ' + r.reason; }).join(' | ').slice(0, 2000) });
     logAction(user || null, 'ingest_' + source, { received: stats.received, created: stats.created, updated: stats.updated, rejected: stats.rejected });
@@ -1336,13 +1345,15 @@ function int_mlItemId(url) {
 }
 
 /** Atualiza produtos de lojas com adapter "mercadolivre". Executado pelo gatilho das 9h. */
-function int_refreshMercadoLivre() {
-  db_reset();
+function int_refreshMercadoLivre(onlyIds) {
+  if (!onlyIds) db_reset();
+  var only = null;
+  if (onlyIds) { only = {}; onlyIds.forEach(function (id) { only[id] = 1; }); }
   var stores = {};
   db_filter('Lojas', function (l) { return l.active && l.adapter === 'mercadolivre'; }).forEach(function (l) { stores[l.name] = 1; });
   var token = PropertiesService.getScriptProperties().getProperty('ML_ACCESS_TOKEN');
   var items = [], errors = 0;
-  db_filter('Produtos', function (p) { return (p.status === 'active' || p.status === 'watching') && stores[p.store] && int_mlItemId(p.url); })
+  db_filter('Produtos', function (p) { return (p.status === 'active' || p.status === 'watching') && stores[p.store] && int_mlItemId(p.url) && (!only || only[p.id]); })
     .slice(0, 300).forEach(function (p) {
       var id = int_mlItemId(p.url);
       var opts = { muteHttpExceptions: true, headers: token ? { Authorization: 'Bearer ' + token } : {} };
@@ -1358,7 +1369,8 @@ function int_refreshMercadoLivre() {
         shippingBRL: j.shipping && j.shipping.free_shipping ? 0 : null
       });
     });
-  var stats = items.length ? ing_batch(items, 'mercadolivre', null) : { received: 0 };
+  var stats = items.length ? ing_batch(items, 'mercadolivre', null) : { received: 0, updated: 0, unchanged: 0 };
+  stats.productIds = items.map(function (i) { return i.productId; });
   stats.httpErrors = errors;
   return stats;
 }
@@ -1366,6 +1378,11 @@ function int_refreshMercadoLivre() {
 function int_installTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'int_refreshMercadoLivre') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('int_refreshMercadoLivre').timeBased().everyDays(1).atHour(9).create();
+}
+
+function int_isMercadoLivre(p) {
+  var l = db_find('Lojas', function (x) { return x.name === p.store; });
+  return !!(l && l.active && l.adapter === 'mercadolivre' && int_mlItemId(p.url));
 }
 
 
@@ -1470,6 +1487,98 @@ function prefs_overview(ctx) {
     alerts: db_filter('Alertas', function (a) { return a.userId === uid && a.active; })
       .map(function (a) { var b = brief(a.productId); return b ? Object.assign(b, { targetPrice: a.targetPrice }) : null; }).filter(Boolean)
   };
+}
+
+
+/* ======================= Queue.gs ======================= */
+
+/**
+ * Fila de atualização pedida pelos usuários ("Atualizar meus produtos", 1x por dia).
+ * - Produtos do Mercado Livre: atualizados na hora pela API oficial.
+ * - Demais lojas: entram na fila, processada pelas rodadas do GPT (queue.export → ingest).
+ */
+
+function q_nextRunHour() {
+  var hours = String(cfg('queueHours')).split(',').map(function (h) { return parseInt(h, 10); })
+    .filter(function (h) { return h >= 0 && h <= 23; }).sort(function (a, b) { return a - b; });
+  if (!hours.length) return null;
+  var now = parseInt(Utilities.formatDate(new Date(), tz(), 'HH'), 10);
+  for (var i = 0; i < hours.length; i++) if (hours[i] > now) return hours[i];
+  return hours[0];
+}
+
+function q_userProductIds(userId) {
+  var ids = {};
+  db_filter('Favoritos', function (f) { return f.userId === userId; }).forEach(function (f) { ids[f.productId] = 1; });
+  db_filter('Alertas', function (a) { return a.userId === userId && a.active; }).forEach(function (a) { ids[a.productId] = 1; });
+  return Object.keys(ids).filter(function (id) { var p = db_byId('Produtos', id); return p && cat_visibleStatus(p); });
+}
+
+function q_lastRequest(userId) {
+  return db_all('Fila').filter(function (r) { return r.userId === userId; })
+    .sort(function (a, b) { return String(b.requestedAt).localeCompare(String(a.requestedAt)); })[0] || null;
+}
+
+function q_pendingSet() {
+  var s = {};
+  db_filter('Fila', function (r) { return r.status === 'pending'; }).forEach(function (r) { s[r.productId] = 1; });
+  return s;
+}
+
+function q_status(ctx) {
+  var last = q_lastRequest(ctx.user.id);
+  var mine = db_filter('Fila', function (r) { return r.userId === ctx.user.id && r.status === 'pending'; }).length;
+  var usedToday = !!(last && dayKey(last.requestedAt) === todayKey());
+  return { usedToday: usedToday, lastRequestAt: last ? last.requestedAt : '', pending: mine,
+    products: q_userProductIds(ctx.user.id).length, nextRunHour: q_nextRunHour() };
+}
+
+function q_request(ctx) {
+  var uid = ctx.user.id;
+  var st = q_status(ctx);
+  if (st.usedToday && ctx.user.role !== 'admin') throw new AppError('rate_limited', 'Você já pediu atualização hoje. Tente amanhã.', 429);
+  var ids = q_userProductIds(uid);
+  if (!ids.length) throw new AppError('validation', 'Favorite produtos ou crie alertas de preço para atualizar.');
+  var ml = [], others = [];
+  ids.forEach(function (id) { var p = db_byId('Produtos', id); (int_isMercadoLivre(p) ? ml : others).push(id); });
+  var now = { updated: 0, unchanged: 0 };
+  if (ml.length) {
+    try { var r = int_refreshMercadoLivre(ml); now.updated = r.updated || 0; now.unchanged = r.unchanged || 0; now.created = r.created || 0; }
+    catch (e) { others = others.concat(ml); logAction(ctx.user, 'ml_refresh_error', String(e)); }
+  }
+  var queued = 0;
+  withLock(function () {
+    db_reset();
+    var pending = q_pendingSet();
+    var rows = others.filter(function (id) { return !pending[id]; }).map(function (id) {
+      return { id: db_newId('f'), productId: id, userId: uid, username: ctx.user.username, requestedAt: nowIso(), status: 'pending' };
+    });
+    // registra o pedido do dia mesmo se tudo já estava na fila (controla o limite diário)
+    if (!rows.length) rows.push({ id: db_newId('f'), productId: '', userId: uid, username: ctx.user.username, requestedAt: nowIso(), status: 'done', doneAt: nowIso() });
+    db_insertMany('Fila', rows);
+    queued = rows.filter(function (r) { return r.productId; }).length;
+  });
+  logAction(ctx.user, 'refresh_request', { total: ids.length, mercadoLivre: ml.length, queued: queued });
+  return { total: ids.length, updatedNow: (now.updated || 0) + (now.unchanged || 0), queued: queued,
+    alreadyQueued: others.length - queued, nextRunHour: q_nextRunHour() };
+}
+
+/** Para a automação: produtos pendentes na fila (sem dados de usuários). */
+function q_export() {
+  var pending = q_pendingSet();
+  return db_filter('Produtos', function (p) { return pending[p.id] && cat_visibleStatus(p); }).map(function (p) {
+    return { productId: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store, url: p.url,
+      currency: p.currency, lastPrice: p.price, lastPriceBRL: p.priceBRL, available: p.available, lastCheckedAt: p.lastCheckedAt };
+  });
+}
+
+/** Marca como concluídos os pedidos dos produtos recém-atualizados. */
+function q_markDone(productIds) {
+  if (!productIds || !productIds.length) return;
+  var set = {};
+  productIds.forEach(function (id) { set[id] = 1; });
+  db_filter('Fila', function (r) { return r.status === 'pending' && set[r.productId]; })
+    .forEach(function (r) { db_update('Fila', r, { status: 'done', doneAt: nowIso() }); });
 }
 
 

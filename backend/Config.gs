@@ -14,7 +14,7 @@
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,
@@ -67,6 +67,7 @@ var SCHEMA = {
     id: 's', startedAt: 'd', finishedAt: 'd', source: 's', received: 'n', created: 'n', updated: 'n',
     unchanged: 'n', rejected: 'n', status: 's', message: 's'
   },
+  Fila: { id: 's', productId: 's', userId: 's', username: 's', requestedAt: 'd', status: 's', doneAt: 'd' },
   Relatorios: { id: 's', date: 's', createdAt: 'd', content: 'j', recipients: 'n' },
   Config: { key: 's', value: 's' }
 };
@@ -98,6 +99,7 @@ var DEFAULT_CONFIG = {
   reportEmailEnabled: 'false',
   allowSelfServiceReset: 'false',
   dailyDiscoveryTarget: '50',
+  queueHours: '9,12,15,18,21',   // horários das rodadas do GPT que processam a fila
   // Termos que bloqueiam itens fora do escopo (armas, réplicas e componentes funcionais).
   blockedTerms: 'arma,armas,rifle,fuzil,pistola,revólver,revolver,réplica,replica,marcador,airsoft gun,' +
     'gearbox,hop-up,hop up,bucking,cano de precisão,inner barrel,pistão,piston,engrenagem,gatilho,mosfet,' +

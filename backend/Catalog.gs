@@ -19,7 +19,7 @@ function norm(s) {
 
 function cat_visibleStatus(p) { return p.status === 'active' || p.status === 'watching'; }
 
-function cat_publicProduct(p, prefs, favSet, alertMap) {
+function cat_publicProduct(p, prefs, favSet, alertMap, pendingSet) {
   var today = todayKey();
   return {
     id: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store,
@@ -35,7 +35,8 @@ function cat_publicProduct(p, prefs, favSet, alertMap) {
     backInStockToday: dayKey(p.backInStockAt) === today,
     favorite: favSet ? !!favSet[p.id] : false,
     ignored: prefs ? (prefs.ignoredProducts || []).indexOf(p.id) >= 0 : false,
-    alertPrice: alertMap && alertMap[p.id] ? alertMap[p.id].targetPrice : null
+    alertPrice: alertMap && alertMap[p.id] ? alertMap[p.id].targetPrice : null,
+    refreshPending: pendingSet ? !!pendingSet[p.id] : false
   };
 }
 
@@ -100,12 +101,12 @@ function cat_userContext(user) {
   db_filter('Favoritos', function (f) { return f.userId === user.id; }).forEach(function (f) { favSet[f.productId] = true; });
   var alertMap = {};
   db_filter('Alertas', function (a) { return a.userId === user.id && a.active; }).forEach(function (a) { alertMap[a.productId] = a; });
-  return { prefs: prefs, favSet: favSet, alertMap: alertMap };
+  return { prefs: prefs, favSet: favSet, alertMap: alertMap, pending: q_pendingSet() };
 }
 
 function cat_userProducts(user) {
   var c = cat_userContext(user);
-  return db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap); });
+  return db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending); });
 }
 
 function cat_list(ctx, f) {
@@ -156,7 +157,7 @@ function cat_detail(ctx, data) {
       .map(function (o) { return cat_publicProduct(o, c.prefs, c.favSet, c.alertMap); })
       .sort(function (a, b) { return (a.priceBRL === null ? Infinity : a.priceBRL + (a.shippingBRL || 0)) - (b.priceBRL === null ? Infinity : b.priceBRL + (b.shippingBRL || 0)); });
   }
-  return { product: cat_publicProduct(p, c.prefs, c.favSet, c.alertMap), history: history, compare: compare };
+  return { product: cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending), history: history, compare: compare };
 }
 
 function cat_meta() {

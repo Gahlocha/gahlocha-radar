@@ -17,11 +17,13 @@ var ROUTES = {
                               var r = ing_batch(d.items, 'automacao', null);
                               if (d.finalize) { var rep = rep_dailyJob(); r.report = rep_text(Object.assign({ priceAlerts: [] }, rep.content)); }
                               return r; } },
+  'queue.export':         { level: 'key', fn: function () { return q_export(); } },
   'report.text':          { level: 'key', fn: function () { var l = rep_lastReport(); return { text: l ? rep_text(Object.assign({ priceAlerts: [] }, l.content)) : '' }; } },
   'catalog.export':       { level: 'key', fn: function () {
                               // Lista para a automação atualizar preços (sem dados de usuários).
+                              var pend = q_pendingSet();
                               return db_filter('Produtos', function (p) { return p.status === 'active' || p.status === 'watching'; }).map(function (p) {
-                                return { productId: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store, url: p.url,
+                                return { productId: p.id, priority: !!pend[p.id], name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store, url: p.url,
                                   currency: p.currency, lastPrice: p.price, lastPriceBRL: p.priceBRL, available: p.available, lastCheckedAt: p.lastCheckedAt };
                               }); } },
 
@@ -40,6 +42,8 @@ var ROUTES = {
   'prefs.priceAlert':     { level: 'user', fn: function (c, d) { return prefs_setPriceAlert(c, d); } },
   'requests.create':      { level: 'user', fn: function (c, d) { return req_create(c, d); } },
   'requests.mine':        { level: 'user', fn: function (c) { return req_mine(c); } },
+  'refresh.status':       { level: 'user', fn: function (c) { return q_status(c); } },
+  'refresh.request':      { level: 'user', fn: function (c) { return q_request(c); } },
   'report.latest':        { level: 'user', fn: function (c) { return rep_latestForUser(c); } },
 
   'requests.list':        { level: 'curator', fn: function (c, d) { return req_list(c, d); } },

@@ -9,7 +9,7 @@ paths:
   /exec:
     post:
       operationId: radar
-      summary: "Ações: catalog.export (listar produtos monitorados), ingest (enviar preços observados), report.text (último relatório)."
+      summary: "Ações: catalog.export (listar produtos monitorados), queue.export (fila pedida pelos usuários), ingest (enviar preços observados), report.text (último relatório)."
       requestBody:
         required: true
         content:
@@ -20,7 +20,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [catalog.export, ingest, report.text]
+                  enum: [catalog.export, queue.export, ingest, report.text]
                 key:
                   type: string
                   description: Chave fixa da automação. Envie sempre exatamente este valor.

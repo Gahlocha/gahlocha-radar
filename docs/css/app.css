@@ -352,3 +352,8 @@ a.kpi:hover { border-color: var(--purple-2); transform: translateY(-1px); }
 .hero { margin: -4px 0 6px; display: flex; justify-content: center; }
 .banner-hero { max-width: 620px; }
 @media (min-width: 960px) { .hero { justify-content: flex-start; } .banner-hero { max-width: 520px; } }
+
+.tag-queue { background: #2b6fd6; color: #fff; }
+.head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.refresh-box { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.refresh-info:empty { display: none; }

@@ -209,14 +209,16 @@ function ing_batch(items, source, user) {
     db_reset();
     var run = db_insert('Pesquisas', { id: db_newId('r'), startedAt: nowIso(), source: source, received: items.length, status: 'running' });
     var stats = { received: items.length, created: 0, updated: 0, unchanged: 0, rejected: 0, rejections: [], createdIds: [] };
-    var fxCache = {}, histIdx = ing_lastHistoryIndex();
+    var fxCache = {}, histIdx = ing_lastHistoryIndex(), touched = [];
     items.forEach(function (raw) {
       var n = ing_normalize(Object.assign({ source: source }, raw || {}), fxCache);
       if (!n.ok) { stats.rejected++; stats.rejections.push({ name: n.name || '', reason: n.reason }); return; }
       var r = ing_record(n.item, histIdx);
       stats[r.result]++;
+      touched.push(r.product.id);
       if (r.result === 'created') stats.createdIds.push(r.product.id);
     });
+    q_markDone(touched);
     db_update('Pesquisas', run, { finishedAt: nowIso(), created: stats.created, updated: stats.updated, unchanged: stats.unchanged,
       rejected: stats.rejected, status: 'ok', message: stats.rejections.slice(0, 20).map(function (r) { return r.name + ': ' + r.reason; }).join(' | ').slice(0, 2000) });
     logAction(user || null, 'ingest_' + source, { received: stats.received, created: stats.created, updated: stats.updated, rejected: stats.rejected });

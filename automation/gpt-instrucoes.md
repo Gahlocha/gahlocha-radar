@@ -7,6 +7,13 @@ QUANDO PEDIREM "rodar a pesquisa diária" (ou na tarefa agendada):
 4. Envie os resultados com action "ingest", em lotes de até 200 itens. No ÚLTIMO lote use data.finalize = true.
 5. Mostre o texto do relatório que vier em data.report e um resumo: quantos atualizados, novos e rejeitados (com motivo).
 
+QUANDO PEDIREM "processe a fila" (rodadas rápidas das 12h, 15h, 18h e 21h):
+1. Chame action "queue.export". Se vier vazia, responda apenas "Fila vazia".
+2. Para cada item, verifique preço e disponibilidade no link oficial e envie com action "ingest" usando o productId (sem finalize).
+3. Não procure produtos novos nessas rodadas.
+
+Na pesquisa diária, confira primeiro os produtos com priority = true.
+
 REGRAS:
 - Nunca invente preço, estoque, foto ou link. Se não conseguir verificar, envie price null e available false, ou não envie o item.
 - Nunca inclua armas, réplicas, marcadores, munição/BBs, gearbox, hop-up, canos, reguladores, carregadores de BBs, miras ou qualquer componente funcional.

@@ -227,7 +227,8 @@ async function configTab(el) {
         { name: 'priorityDiscountPct', label: 'Prioridade para quedas acima de (%)', type: 'number', value: c.priorityDiscountPct },
         { name: 'reportHour', label: 'Hora do relatório consolidado (0–23)', type: 'number', value: c.reportHour, hint: 'A pesquisa da automação é às 9h; o relatório roda depois.' },
         { name: 'reportEmailEnabled', label: 'Enviar relatório por e-mail (exige liberar o escopo de e-mail no Apps Script; desativado por segurança)', type: 'checkbox', value: c.reportEmailEnabled === 'true' },
-        { name: 'dailyDiscoveryTarget', label: 'Meta de novos produtos/dia', type: 'number', value: c.dailyDiscoveryTarget }
+        { name: 'dailyDiscoveryTarget', label: 'Meta de novos produtos/dia', type: 'number', value: c.dailyDiscoveryTarget },
+        { name: 'queueHours', label: 'Horários das rodadas da fila (GPT)', value: c.queueHours, hint: 'Separados por vírgula. Devem bater com as tarefas agendadas no ChatGPT.' }
       ], { onSubmit: async (d) => { d.reportEmailEnabled = String(d.reportEmailEnabled); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
       h('div', { class: 'form-actions' },
         h('button', { class: 'btn', onclick: async (e) => { e.target.disabled = true; try { const r = await api('admin.runReport'); out.hidden = false; out.textContent = r.text; toast(`Relatório gerado (${r.recipients} e-mails)`, 'ok'); } catch (x) { toast(x.message, 'error'); } e.target.disabled = false; } }, 'Gerar relatório agora'))),

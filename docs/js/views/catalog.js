@@ -1,6 +1,6 @@
 import { h, clear, icon, debounce, spinner, empty, modal } from '../util.js';
 import { api } from '../api.js';
-import { productCard } from '../components.js';
+import { productCard, refreshButton } from '../components.js';
 import { state } from '../state.js';
 
 const QUICK = [
@@ -65,7 +65,7 @@ export async function catalogView(root, { params = {}, title = 'Catálogo', fixe
 
   clear(root,
     h('header', { class: 'page-head' }, h('div', {}, h('h1', {}, title), count),
-      h('a', { class: 'btn btn-primary hide-mobile', href: '#/novo' }, icon('plus', 16), ' Novo produto')),
+      fixed.favoritesOnly ? refreshButton(() => load()) : h('a', { class: 'btn btn-primary hide-mobile', href: '#/novo' }, icon('plus', 16), ' Novo produto')),
     h('div', { class: 'toolbar' },
       h('div', { class: 'search' }, icon('search', 18), search),
       h('button', { class: 'btn btn-icon', onclick: openFilters, 'aria-label': 'Filtros' }, icon('filter', 18), filterCount),

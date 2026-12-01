@@ -361,3 +361,34 @@ test('chave da automação gerada no setup e visível só para admin', () => {
   assert.notEqual(k2, k);
   assert.equal(rt.call('ingest', { items: [] }, null, k).error.code, 'auth');
 });
+
+test('atualizar meus produtos: Mercado Livre na hora, demais na fila, 1x por dia', () => {
+  const rt = createRuntime({ properties: { BOOTSTRAP_ADMIN_USER: 'admin', BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PW, INGEST_KEY: KEY },
+    fetch: (url) => url.includes('mercadolibre')
+      ? { getResponseCode: () => 200, getContentText: () => JSON.stringify({ status: 'active', available_quantity: 1, price: 150, currency_id: 'BRL' }) }
+      : { getResponseCode: () => 200, getContentText: () => JSON.stringify({ rates: { BRL: 5.5 } }) } });
+  rt.ctx.setup();
+  let tok = rt.call('auth.login', { username: 'admin', password: ADMIN_PW }).data.token;
+  rt.call('auth.changePassword', { current: ADMIN_PW, newPassword: 'Admin99999' }, tok);
+  rt.admin = rt.call('auth.login', { username: 'admin', password: 'Admin99999' }).data.token;
+  const u = makeUser(rt, 'amigo');
+  rt.call('ingest', { items: [item({ url: 'https://produto.mercadolivre.com.br/MLB-123456789-x', price: 200 }), item({ name: 'Luva Z', category: 'Luvas', store: 'Shopee', url: 'https://shopee/z', price: 90 })] }, null, KEY);
+  const [ml, sh] = rt.ctx.db_all('Produtos');
+  assert.equal(rt.call('refresh.request', {}, u.token).error.code, 'validation', 'sem favoritos');
+  rt.call('prefs.favorite', { productId: ml.id, on: true }, u.token);
+  rt.call('prefs.priceAlert', { productId: sh.id, targetPrice: 80 }, u.token);
+  const r = rt.call('refresh.request', {}, u.token).data;
+  assert.equal(r.updatedNow, 1); assert.equal(r.queued, 1);
+  assert.equal(rt.ctx.db_byId('Produtos', ml.id).priceBRL, 150, 'Mercado Livre atualizado na hora');
+  assert.equal(rt.call('refresh.request', {}, u.token).error.code, 'rate_limited');
+  const q = rt.call('queue.export', {}, null, KEY).data;
+  assert.deepEqual(q.map((x) => x.productId), [sh.id]);
+  assert.ok(!JSON.stringify(q).includes('amigo'), 'fila não expõe usuários');
+  assert.equal(rt.call('products.list', { favoritesOnly: false }, u.token).data.items.find((p) => p.id === sh.id).refreshPending, true);
+  rt.call('ingest', { items: [{ productId: sh.id, name: 'Luva Z', category: 'Luvas', store: 'Shopee', url: 'https://shopee/z', price: 79 }] }, null, KEY);
+  assert.equal(rt.call('queue.export', {}, null, KEY).data.length, 0, 'fila zerada após a rodada');
+  assert.equal(rt.call('refresh.status', {}, u.token).data.pending, 0);
+  rt.advance(86400000);
+  rt.clearCache();
+  assert.ok(rt.call('refresh.request', {}, u.token).ok, 'libera no dia seguinte');
+});
