@@ -144,7 +144,7 @@ with sync_playwright() as p:
     expect(page.locator('.list-item').first).to_be_visible()
     page.get_by_role('link', name='Alertas e config.').click()
     page.get_by_role('button', name='Gerar relatório agora').click()
-    expect(page.locator('pre.code-box')).to_contain_text('GAHLOCHA RADAR')
+    expect(page.locator('pre.code-box', has_text='GAHLOCHA RADAR')).to_be_visible()
     page.get_by_role('link', name='Importar/Exportar').click()
     page.get_by_label('Dados para importar').fill('name,brand,model,category,store,url,price\nLuva Nova X,HK,X1,Luvas,Shopee,https://exemplo.local/luva-x,149.90\nGearbox V2,X,V2,Luvas,Shopee,https://exemplo.local/gb,300')
     page.get_by_role('button', name='Importar', exact=True).click()
