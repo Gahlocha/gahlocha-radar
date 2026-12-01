@@ -122,14 +122,33 @@ function ing_normalize(raw, fxCache, opts) {
   }
 }
 
+/** Nomes compatíveis: iguais, um contido no outro (todas as palavras), ou Jaccard ≥ 0,85. */
+function ing_sameName(a, b) {
+  var na = norm(a), nb = norm(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  var A = {}, B = {};
+  na.split(' ').forEach(function (w) { A[w] = 1; });
+  nb.split(' ').forEach(function (w) { B[w] = 1; });
+  var ka = Object.keys(A), kb = Object.keys(B);
+  var common = ka.filter(function (w) { return B[w]; }).length;
+  if (common === Math.min(ka.length, kb.length) && common >= 2) return true;
+  return common / (ka.length + kb.length - common) >= 0.85;
+}
+
+/** Produtos substituídos (mesclados ou arquivados ao refazer migração) não recebem novas observações. */
+function ing_matchable(x) { return x.status !== 'merged' && String(x.legacyKey || '').indexOf('redo:') !== 0; }
+
 function ing_findProduct(it) {
   var p = null;
   if (it.productId) p = db_byId('Produtos', it.productId);
   var key = ing_urlKey(it.url);
-  if (!p && key) p = db_find('Produtos', function (x) { return x.urlKey === key && x.status !== 'merged'; });
+  // Mesmo link só identifica o mesmo produto se o nome também for compatível:
+  // há lojas/planilhas com links genéricos de categoria (ex.: /produtos/lentes) para vários itens.
+  if (!p && key) p = db_find('Produtos', function (x) { return x.urlKey === key && ing_matchable(x) && ing_sameName(x.name, it.name); });
   if (!p) {
     var n = norm(it.name), s = norm(it.store);
-    p = db_find('Produtos', function (x) { return norm(x.name) === n && norm(x.store) === s && x.status !== 'merged'; });
+    p = db_find('Produtos', function (x) { return norm(x.name) === n && norm(x.store) === s && ing_matchable(x); });
   }
   var guard = 0;
   while (p && p.status === 'merged' && p.mergedInto && guard++ < 5) p = db_byId('Produtos', p.mergedInto);
@@ -195,12 +214,10 @@ function ing_record(it, histIdx) {
   var last = histIdx[p.id];
   // Idempotência: observação igual ou mais antiga do que o já registrado não gera nada novo
   // (reprocessar um lote interrompido não duplica histórico nem consultas).
-  if (last && String(it.checkedAt) <= String(last.lastSeenAt || last.checkedAt) && String(it.checkedAt) >= String(last.checkedAt)) {
-    return { result: 'duplicate', product: p };
-  }
-  if (last && String(it.checkedAt) < String(last.checkedAt)) return { result: 'duplicate', product: p };
   var samePrice = last && ((last.priceBRL === null && it.priceBRL === null) || (last.priceBRL !== null && it.priceBRL !== null && Math.abs(last.priceBRL - it.priceBRL) < 0.01));
   var sameAvail = last && !!last.available === !!it.available;
+  if (last && String(it.checkedAt) < String(last.checkedAt)) return { result: 'duplicate', product: p }; // observação antiga
+  if (last && samePrice && sameAvail && String(it.checkedAt) <= String(last.lastSeenAt || last.checkedAt)) return { result: 'duplicate', product: p };
   var patch = { lastCheckedAt: now, updatedAt: nowIso(), status: p.status === 'watching' ? 'active' : p.status };
   if (it.image && !p.image) patch.image = it.image;
   if (it.brand && !p.brand) patch.brand = it.brand;

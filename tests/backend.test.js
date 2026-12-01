@@ -433,3 +433,31 @@ test('mesmo produto em várias lojas: sameAs liga ofertas e todas ficam guardada
   const d = rt.call('products.detail', { id: main.id }, u.token).data;
   assert.deepEqual(d.compare.map((c) => c.store), ['AliExpress', 'Bravo Paintball', 'Mercado Livre']);
 });
+
+test('migração com links genéricos de categoria não junta produtos diferentes; refazer migração sem perdas', () => {
+  const ss = new Spreadsheet();
+  ss.insertSheet('Página1').data = [
+    ['Data da pesquisa', 'Categoria', 'Produto', 'Loja', 'Moeda', 'Preço original', 'Preço em reais', 'Link', 'Disponibilidade'],
+    ['2026-11-30', 'Proteção facial', 'Dye i4/i5 Blue Ice', 'Bravo Paintball', 'BRL', '349,95', '349,95', 'https://bravopaintball.com.br/produtos/lentes', ''],
+    ['2026-11-30', 'Proteção facial', 'Dye i4/i5 Chameleon', 'Bravo Paintball', 'BRL', '349,95', '349,95', 'https://bravopaintball.com.br/produtos/lentes', ''],
+    ['2026-11-30', 'Proteção facial', 'Dye i4/i5 Smoke', 'Bravo Paintball', 'BRL', '314,95', '314,95', 'https://bravopaintball.com.br/produtos/lentes', ''],
+    ['2026-11-30', 'Vestuário', 'Cinto BDU 45 mm Bélica', 'Bravus Airsoft', 'BRL', '97,33', '97,33', 'https://www.bravusairsoft.com.br/cinto', ''],
+    ['2026-11-30', 'Vestuário', 'Cinto tático modular Feasso', 'Bravus Airsoft', 'BRL', '259,99', '259,99', 'https://www.bravusairsoft.com.br/cinto', ''],
+    ['2026-12-01', 'Vestuário', 'Cinto tático modular Feasso', 'Bravus Airsoft', 'BRL', '239,99', '239,99', 'https://www.bravusairsoft.com.br/cinto', '']
+  ];
+  const rt = boot({ spreadsheet: ss });
+  const P = rt.ctx.db_all('Produtos');
+  assert.equal(P.length, 5, 'cada produto é um registro, mesmo com link genérico');
+  const feasso = P.find((p) => p.name === 'Cinto tático modular Feasso');
+  assert.equal(feasso.priceBRL, 239.99); assert.equal(feasso.prevPriceBRL, 259.99);
+  // refazer a migração: arquiva os antigos, recria e transfere favoritos
+  const u = makeUser(rt, 'fav');
+  rt.call('prefs.favorite', { productId: feasso.id, on: true }, u.token);
+  const out = rt.ctx.setup_redoLegacyMigration('Página1');
+  assert.equal(out.archived, 5); assert.equal(out.remapped, 5);
+  const active = rt.ctx.db_all('Produtos').filter((p) => p.status === 'active');
+  assert.equal(active.length, 5);
+  assert.equal(rt.ctx.db_all('Produtos').filter((p) => p.status === 'archived').length, 5, 'antigos arquivados, não apagados');
+  const fav = rt.call('products.list', { favoritesOnly: true }, u.token).data.items;
+  assert.equal(fav.length, 1); assert.equal(fav[0].name, 'Cinto tático modular Feasso'); assert.notEqual(fav[0].id, feasso.id);
+});

@@ -238,3 +238,43 @@ function setup_migrateLegacyPrefs(sheetName, values, hn) {
   });
   return { sheet: sheetName, ignoredProducts: ids.length, hiddenCategories: hideCats.length, note: 'Aplicado aos administradores' };
 }
+
+/**
+ * Refaz a migração de uma aba antiga (ex.: após corrigir regras de importação).
+ * Nada é apagado: os produtos migrados antes são ARQUIVADOS (com histórico intacto) e
+ * favoritos, alertas e "não tenho interesse" são transferidos para os novos produtos (mesmo nome + loja).
+ * Execute no editor: setup_redoLegacyMigration()  (padrão: aba "Página1").
+ */
+function setup_redoLegacyMigration(sheetName) {
+  sheetName = sheetName || 'Página1';
+  var props = PropertiesService.getScriptProperties();
+  var old = withLock(function () {
+    db_reset();
+    var list = db_filter('Produtos', function (p) { return String(p.legacyKey || '').indexOf(sheetName + ':') === 0 && p.status !== 'archived-redo'; });
+    list.forEach(function (p) {
+      db_update('Produtos', p, { status: 'archived', notes: (p.notes ? p.notes + ' — ' : '') + 'Arquivado ao refazer a migração em ' + nowIso(), legacyKey: 'redo:' + p.legacyKey });
+    });
+    return list.map(function (p) { return { id: p.id, key: norm(p.name) + '|' + norm(p.store) }; });
+  });
+  props.deleteProperty('LEGACY_DONE:' + sheetName);
+  var result = setup_migrateLegacy();
+  var map = withLock(function () {
+    db_reset();
+    var byKey = {};
+    db_filter('Produtos', function (p) { return String(p.legacyKey || '').indexOf(sheetName + ':') === 0; })
+      .forEach(function (p) { byKey[norm(p.name) + '|' + norm(p.store)] = p.id; });
+    var oldToNew = {};
+    old.forEach(function (o) { if (byKey[o.key]) oldToNew[o.id] = byKey[o.key]; });
+    db_filter('Favoritos', function (f) { return oldToNew[f.productId]; }).forEach(function (f) { db_update('Favoritos', f, { productId: oldToNew[f.productId] }); });
+    db_filter('Alertas', function (a) { return oldToNew[a.productId]; }).forEach(function (a) { db_update('Alertas', a, { productId: oldToNew[a.productId] }); });
+    db_all('Preferencias').forEach(function (pr) {
+      var ig = (pr.ignoredProducts || []).map(function (id) { return oldToNew[id] || id; });
+      db_update('Preferencias', pr, { ignoredProducts: ig });
+    });
+    return Object.keys(oldToNew).length;
+  });
+  var out = { archived: old.length, remapped: map, migration: result };
+  logAction(null, 'legacy_migration_redo', out);
+  Logger.log(JSON.stringify(out, null, 2));
+  return out;
+}

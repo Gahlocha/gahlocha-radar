@@ -14,7 +14,7 @@
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.3.0',
+  VERSION: '1.3.1',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,
