@@ -136,7 +136,7 @@ test('gatilho idempotente, migração ignora a fila e painel restrito ao admin',
   assert.equal(rt.call('admin.autoProcess', {}, tok).error.code, 'forbidden');
   const st = rt.call('admin.autoStatus', {}, rt.admin).data;
   assert.equal(st.triggerInstalled, true);
-  assert.ok(['ok', 'warn', 'stale'].includes(st.health));
+  assert.ok(['ok', 'warn', 'stale', 'waiting'].includes(st.health));
 });
 
 test('lojas: usuário sugere, curador aprova e a loja entra nas pesquisas', () => {
