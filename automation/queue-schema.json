@@ -6,67 +6,276 @@
   "type": "object",
   "x-sheet": {
     "name": "Fila_Automacao",
-    "headers": ["batchId", "createdAt", "payload", "status", "processedAt", "result", "finalize", "notes"],
-    "writtenByChatGPT": ["batchId", "createdAt", "payload", "status ('pending')", "finalize", "notes"],
-    "writtenByRadar": ["status", "processedAt", "result", "notes (sufixo [radar: ...])"],
+    "headers": [
+      "batchId",
+      "createdAt",
+      "payload",
+      "status",
+      "processedAt",
+      "result",
+      "finalize",
+      "notes"
+    ],
+    "writtenByChatGPT": [
+      "batchId",
+      "createdAt",
+      "payload",
+      "status ('pending')",
+      "finalize",
+      "notes"
+    ],
+    "writtenByRadar": [
+      "status",
+      "processedAt",
+      "result",
+      "notes (sufixo [radar: ...])"
+    ],
     "statusFlow": "pending → processing → completed | error   (error → pending só pelo painel: Admin → Automação → Reprocessar)",
-    "limits": { "itemsPerBatch": 500, "recommendedItemsPerBatch": 40, "payloadMaxChars": 49000, "cellLimitChars": 50000 },
+    "limits": {
+      "itemsPerBatch": 500,
+      "recommendedItemsPerBatch": 40,
+      "payloadMaxChars": 49000,
+      "cellLimitChars": 50000
+    },
     "idempotency": "batchId único por lote. Um batchId já concluído é ignorado (registrado como duplicate). Reprocessar o mesmo conteúdo não duplica histórico: a data da observação é o checkedAt do item ou o createdAt do lote.",
     "finalize": "true apenas no ÚLTIMO lote da execução diária. O relatório é gerado quando esse lote e todos os anteriores (createdAt menor ou igual) estiverem concluídos.",
-    "recovery": "Lotes em 'processing' por mais de 15 minutos são retomados automaticamente."
+    "recovery": "Lotes em 'processing' por mais de 15 minutos são retomados automaticamente.",
+    "priceRules": [
+      "price = valor total; lote rejeitado se price == valor da parcela",
+      "queda > 60% exige confirmedLowPrice: true",
+      "parcelas somando menos que o preço são rejeitadas"
+    ]
   },
   "properties": {
-    "batchId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{6,80}$", "examples": ["2026-12-01-0900-01"] },
-    "createdAt": { "type": "string", "format": "date-time", "examples": ["2026-12-01T09:00:00-03:00"] },
-    "status": { "enum": ["pending", "processing", "completed", "error"] },
-    "finalize": { "type": "boolean" },
-    "notes": { "type": "string" },
+    "batchId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{6,80}$",
+      "examples": [
+        "2026-12-01-0900-01"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "examples": [
+        "2026-12-01T09:00:00-03:00"
+      ]
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "processing",
+        "completed",
+        "error"
+      ]
+    },
+    "finalize": {
+      "type": "boolean"
+    },
+    "notes": {
+      "type": "string"
+    },
     "payload": {
       "description": "Texto JSON na célula (máx. 49.000 caracteres).",
       "type": "object",
-      "required": ["items"],
+      "required": [
+        "items"
+      ],
       "properties": {
-        "finalize": { "type": "boolean", "description": "Alternativa à coluna finalize." },
-        "items": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/$defs/item" } }
+        "finalize": {
+          "type": "boolean",
+          "description": "Alternativa à coluna finalize."
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
       }
     }
   },
   "$defs": {
     "item": {
       "type": "object",
-      "required": ["name", "category", "store", "url"],
+      "required": [
+        "name",
+        "category",
+        "store",
+        "url"
+      ],
       "additionalProperties": false,
       "properties": {
-        "productId": { "type": "string", "description": "ID da aba Produtos (coluna id). Obrigatório para ATUALIZAR um produto existente." },
-        "name": { "type": "string", "maxLength": 200 },
-        "brand": { "type": "string", "maxLength": 80 },
-        "model": { "type": "string", "maxLength": 120 },
-        "category": { "enum": ["Proteção facial", "Máscaras e lentes Dye", "Bolsas e suportes de transporte HPA", "Cintos e vestuário", "Luvas", "Mochilas", "Personalizações decorativas (não funcionais)", "Filmagem GoPro", "Filmagem RunCam", "Suportes para câmeras", "Equipamentos de proteção", "Organização e transporte"], "description": "Ou outra categoria ATIVA da aba Categorias." },
-        "store": { "type": "string", "maxLength": 80, "description": "Nome da loja como na aba Lojas." },
-        "url": { "type": "string", "pattern": "^https?://", "description": "Link oficial verificável do produto, sem parâmetros de rastreamento." },
-        "image": { "type": "string", "pattern": "^https?://", "description": "Link direto da foto real. Omitir se não houver." },
-        "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "BRL" },
-        "price": { "type": ["number", "null"], "minimum": 0, "description": "Preço verificado na moeda original. null quando indisponível. Nunca estimar." },
-        "announcedOldPrice": { "type": ["number", "null"], "description": "Preço 'de' exibido pela loja, na moeda original." },
-        "shippingBRL": { "type": ["number", "null"] },
-        "taxesBRL": { "type": ["number", "null"] },
-        "available": { "type": "boolean" },
-        "checkedAt": { "type": "string", "format": "date-time", "description": "Momento da verificação. Se omitido, usa o createdAt do lote." }
+        "productId": {
+          "type": "string",
+          "description": "ID da aba Produtos (coluna id). Obrigatório para ATUALIZAR um produto existente."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "enum": [
+            "Proteção facial",
+            "Máscaras e lentes Dye",
+            "Bolsas e suportes de transporte HPA",
+            "Cintos e vestuário",
+            "Luvas",
+            "Mochilas",
+            "Personalizações decorativas (não funcionais)",
+            "Filmagem GoPro",
+            "Filmagem RunCam",
+            "Suportes para câmeras",
+            "Equipamentos de proteção",
+            "Organização e transporte"
+          ],
+          "description": "Ou outra categoria ATIVA da aba Categorias."
+        },
+        "store": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Nome da loja como na aba Lojas."
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "Link oficial verificável do produto, sem parâmetros de rastreamento."
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "Link direto da foto real. Omitir se não houver."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "default": "BRL"
+        },
+        "price": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Preço TOTAL verificado na moeda original (à vista ou no cartão), NUNCA o valor da parcela. null quando indisponível. Nunca estimar."
+        },
+        "announcedOldPrice": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Preço 'de' exibido pela loja, na moeda original."
+        },
+        "shippingBRL": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "taxesBRL": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "checkedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Momento da verificação. Se omitido, usa o createdAt do lote."
+        },
+        "sameAs": {
+          "type": "string",
+          "description": "ID (aba Produtos) do mesmo item em outra loja. Liga as ofertas para comparação; registre todas as lojas, mesmo as mais caras."
+        },
+        "installments": {
+          "type": "object",
+          "required": [
+            "count",
+            "value"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 48
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0
+            },
+            "interestFree": {
+              "type": "boolean",
+              "description": "true só se a loja disser \"sem juros\" e count × value ≈ price."
+            }
+          },
+          "additionalProperties": false
+        },
+        "confirmedLowPrice": {
+          "type": "boolean",
+          "description": "Use true apenas se o preço realmente caiu mais que 60% (senão o Radar trata como possível valor de parcela e rejeita)."
+        }
       }
     }
   },
   "examples": [
     {
-      "batchId": "2026-12-01-0900-01", "createdAt": "2026-12-01T09:00:00-03:00", "status": "pending", "finalize": false, "notes": "atualização: produtos 1–40",
-      "payload": { "items": [
-        { "productId": "p_mx40eavd6f212201", "name": "Dye i4/i5 Northern Fire", "category": "Proteção facial", "store": "Bravo Paintball", "url": "https://www.bravopaintball.com.br/produto/lente-dye-i4-i5-thermal-dyetanium-northen-fire/30928", "currency": "BRL", "price": 329.95, "available": true, "checkedAt": "2026-12-01T09:04:00-03:00" }
-      ] }
+      "batchId": "2026-12-01-0900-01",
+      "createdAt": "2026-12-01T09:00:00-03:00",
+      "status": "pending",
+      "finalize": false,
+      "notes": "atualização: produtos 1–40",
+      "payload": {
+        "items": [
+          {
+            "productId": "p_mx40eavd6f212201",
+            "name": "Dye i4/i5 Northern Fire",
+            "category": "Proteção facial",
+            "store": "Bravo Paintball",
+            "url": "https://www.bravopaintball.com.br/produto/lente-dye-i4-i5-thermal-dyetanium-northen-fire/30928",
+            "currency": "BRL",
+            "price": 329.95,
+            "available": true,
+            "checkedAt": "2026-12-01T09:04:00-03:00"
+          }
+        ]
+      }
     },
     {
-      "batchId": "2026-12-01-0900-02", "createdAt": "2026-12-01T09:20:00-03:00", "status": "pending", "finalize": true, "notes": "novos produtos",
-      "payload": { "items": [
-        { "name": "Capa Exalt 68ci alumínio preta", "brand": "Exalt", "model": "Tank Cover 68", "category": "Bolsas e suportes de transporte HPA", "store": "AliExpress", "url": "https://pt.aliexpress.com/item/1005000000000000.html", "image": "https://ae01.alicdn.com/kf/exemplo.jpg", "currency": "USD", "price": 18.5, "announcedOldPrice": 29.0, "available": true }
-      ] }
+      "batchId": "2026-12-01-0900-02",
+      "createdAt": "2026-12-01T09:20:00-03:00",
+      "status": "pending",
+      "finalize": true,
+      "notes": "novos produtos",
+      "payload": {
+        "items": [
+          {
+            "name": "Capa Exalt 68ci alumínio preta",
+            "brand": "Exalt",
+            "model": "Tank Cover 68",
+            "category": "Bolsas e suportes de transporte HPA",
+            "store": "AliExpress",
+            "url": "https://pt.aliexpress.com/item/1005000000000000.html",
+            "image": "https://ae01.alicdn.com/kf/exemplo.jpg",
+            "currency": "USD",
+            "price": 18.5,
+            "announcedOldPrice": 29.0,
+            "available": true
+          }
+        ]
+      }
     }
   ]
 }

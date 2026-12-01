@@ -24,7 +24,7 @@ function boot() {
 
 test('processa lote: cria, atualiza por productId, guarda resultado e preserva histórico', () => {
   const rt = boot();
-  rt.add('2026-12-01-a', '2026-12-01T12:00:00.000Z', { items: [it(), it({ name: 'Luva X', category: 'Luvas', url: 'https://bravo/luva', price: 100 })] });
+  rt.add('2026-12-01-a', '2026-12-01T12:00:00.000Z', { items: [it(), it({ name: 'Luva X', brand: 'HK', model: 'X', category: 'Luvas', url: 'https://bravo/luva', price: 100 })] });
   const r1 = rt.ctx.aq_process({});
   assert.equal(r1.completed, 1); assert.equal(r1.created, 2);
   const row = rt.row('2026-12-01-a');

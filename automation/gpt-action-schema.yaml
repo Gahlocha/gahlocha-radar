@@ -61,8 +61,16 @@ paths:
                           url: { type: string, description: "Link oficial do produto" }
                           image: { type: string, description: "Link direto da foto real" }
                           currency: { type: string, description: "Moeda original, ex.: BRL, USD" }
-                          price: { type: [number, "null"], description: "Preço verificado na moeda original; null se indisponível" }
+                          price: { type: [number, "null"], description: "Preço TOTAL verificado (nunca o valor da parcela); null se indisponível" }
                           announcedOldPrice: { type: [number, "null"], description: "Preço 'de' exibido pela loja" }
+                          sameAs: { type: string, description: "ID do mesmo item em outra loja" }
+                          installments:
+                            type: object
+                            properties:
+                              count: { type: integer }
+                              value: { type: number }
+                              interestFree: { type: boolean }
+                          confirmedLowPrice: { type: boolean }
                           shippingBRL: { type: [number, "null"] }
                           taxesBRL: { type: [number, "null"] }
                           available: { type: boolean }

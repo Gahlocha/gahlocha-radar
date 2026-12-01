@@ -34,13 +34,16 @@ Para cada lote, **acrescente uma linha nova no fim** (nunca edite nem apague lin
 
 ### Formato de cada item
 ```json
-{"productId":"p_...","name":"","brand":"","model":"","category":"","store":"","url":"https://","image":"https://","currency":"BRL","price":0,"announcedOldPrice":null,"shippingBRL":null,"taxesBRL":null,"available":true,"checkedAt":"2026-12-01T09:05:00-03:00"}
+{"productId":"p_...","sameAs":"p_... (opcional: mesmo item em outra loja)","name":"","brand":"","model":"","category":"","store":"","url":"https://","image":"https://","currency":"BRL","price":1000,"installments":{"count":4,"value":250,"interestFree":true},"announcedOldPrice":null,"shippingBRL":null,"taxesBRL":null,"available":true,"checkedAt":"2026-12-01T09:05:00-03:00"}
 ```
 - **Atualizar produto existente:** envie o `productId` (coluna `id` da aba Produtos), com o mesmo `name`, `category`, `store` e `url`.
 - **Produto novo:** sem `productId`. O Radar deduplica pelo link e por nome + loja.
 - `category`: exatamente uma categoria ativa da aba `Categorias`.
 - `currency` + `price` na moeda original. O Radar converte para R$ e guarda a cotação.
 - `announcedOldPrice`: só se a loja exibir o preço "de".
+- **`price` é SEMPRE o valor TOTAL** do produto (à vista ou no cartão). Se a página mostra "4x de R$ 250", o `price` é **1000**, nunca 250. O Radar rejeita lotes em que `price` é igual ao valor da parcela, e barra quedas maiores que 60% (possível parcela). Se a queda for real, envie `"confirmedLowPrice": true`.
+- **Parcelamento:** informe `"installments": {"count": 10, "value": 100, "interestFree": true}`. Use `interestFree: true` só quando a loja disser "sem juros" e as parcelas somarem o preço.
+- **Mesmo produto em outras lojas:** registre SEMPRE as ofertas das outras lojas (Mercado Livre, Amazon, Shopee etc.), mesmo quando estiverem mais caras, porque muita gente prefere comprar numa loja específica. Cada loja é um item próprio, com o `url` daquela loja, e com `"sameAs": "<id do produto já cadastrado>"` para ligar as ofertas. Nunca troque a loja de um produto existente: crie a oferta da outra loja com `sameAs`.
 - `image`: link direto da foto real. Se não houver, omita o campo.
 
 ### Exemplo de lote válido (valor da célula `payload`)
@@ -51,10 +54,11 @@ Para cada lote, **acrescente uma linha nova no fim** (nunca edite nem apague lin
 ## Pesquisa diária (9h)
 1. Leia `Produtos`, `PedidosAtualizacao`, `Lojas` e `Categorias`.
 2. Atualize primeiro os produtos com pedido pendente e os `watching`; depois todos os demais ativos. Abra o link oficial de cada um e confira preço, disponibilidade, preço "de", frete e foto.
-3. Descubra até **50 acessórios novos e elegíveis**, nas lojas ativas da aba `Lojas` e nas categorias ativas.
-4. Grave os resultados em lotes de até 40 itens na `Fila_Automacao`. Marque `finalize` = `TRUE` só no último.
-5. Espere 5 a 10 minutos e confira os seus lotes: `status` deve ser `completed`. Leia o `result` para ver quantos foram criados, atualizados ou rejeitados, e os motivos.
-6. Envie o resumo: atualizados, novos, quedas de preço, rejeitados com motivo, e o link **https://gahlocha.github.io/gahlocha-radar/**
+3. Para cada produto, procure **o mesmo item nas outras lojas ativas** e registre essas ofertas com `sameAs` (inclusive as mais caras).
+4. Descubra até **50 acessórios novos e elegíveis**, nas lojas ativas da aba `Lojas` e nas categorias ativas.
+5. Grave os resultados em lotes de até 40 itens na `Fila_Automacao`. Marque `finalize` = `TRUE` só no último.
+6. Espere 5 a 10 minutos e confira os seus lotes: `status` deve ser `completed`. Leia o `result` para ver quantos foram criados, atualizados ou rejeitados, e os motivos.
+7. Envie o resumo: atualizados, novos, quedas de preço, rejeitados com motivo, e o link **https://gahlocha.github.io/gahlocha-radar/**
 
 ## Rodadas rápidas (12h, 15h, 18h e 21h)
 Leia `PedidosAtualizacao` (status `pending`), verifique só esses produtos e grave um lote com `finalize` = `FALSE`. Não procure produtos novos. Se não houver pedidos, não grave nada.

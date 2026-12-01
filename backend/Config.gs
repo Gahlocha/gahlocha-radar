@@ -14,7 +14,7 @@
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.2.0',
+  VERSION: '1.3.0',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,
@@ -32,13 +32,14 @@ var SCHEMA = {
     shippingBRL: 'n', taxesBRL: 'n', available: 'b', announcedOldPrice: 'n', announcedDiscountPct: 'n',
     prevPriceBRL: 'n', dropPct: 'n', minPriceBRL: 'n', minPriceAt: 'd', maxPriceBRL: 'n',
     firstSeenAt: 'd', lastCheckedAt: 'd', lastChangeAt: 'd', backInStockAt: 'd', isHistoricLow: 'b',
+    installments: 'n', installmentValue: 'n', interestFree: 'b',
     groupKey: 's', status: 's', mergedInto: 's', source: 's', notes: 's', targetPrice: 'n',
     legacyKey: 's', createdAt: 'd', updatedAt: 'd'
   },
   Historico: {
     id: 's', productId: 's', checkedAt: 'd', lastSeenAt: 'd', checks: 'n', currency: 's', price: 'n',
     priceBRL: 'n', fxRate: 'n', fxDate: 'd', shippingBRL: 'n', taxesBRL: 'n', available: 'b',
-    announcedOldPrice: 'n', source: 's'
+    announcedOldPrice: 'n', installments: 'n', installmentValue: 'n', interestFree: 'b', source: 's'
   },
   Lojas: { id: 's', name: 's', country: 's', currency: 's', url: 's', adapter: 's', active: 'b', notes: 's' },
   Categorias: { id: 's', name: 's', slug: 's', active: 'b', order: 'n' },
@@ -106,7 +107,8 @@ var DEFAULT_CONFIG = {
   allowSelfServiceReset: 'false',
   dailyDiscoveryTarget: '50',
   queueHours: '9,12,15,18,21',   // horários das rodadas do GPT que atendem os pedidos de atualização
-  autoQueueEnabled: 'true',      // processamento automático da aba Fila_Automacao (a cada 5 min)
+  autoQueueEnabled: 'true',
+  suspiciousDropPct: '60',       // queda maior que isso exige confirmação (evita gravar valor de parcela como preço)      // processamento automático da aba Fila_Automacao (a cada 5 min)
   // Termos que bloqueiam itens fora do escopo (armas, réplicas e componentes funcionais).
   blockedTerms: 'arma,armas,rifle,fuzil,pistola,revólver,revolver,réplica,replica,marcador,airsoft gun,' +
     'gearbox,hop-up,hop up,bucking,cano de precisão,inner barrel,pistão,piston,engrenagem,gatilho,mosfet,' +

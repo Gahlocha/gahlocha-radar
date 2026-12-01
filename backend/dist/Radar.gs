@@ -168,7 +168,8 @@ function adm_recordPrice(ctx, data) {
     productId: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store,
     url: p.url || data.url, image: p.image, currency: data.currency || 'BRL', price: data.price, priceBRL: data.priceBRL,
     fxRate: data.fxRate, shippingBRL: data.shippingBRL, taxesBRL: data.taxesBRL, available: data.available,
-    announcedOldPrice: data.announcedOldPrice
+    announcedOldPrice: data.announcedOldPrice, installments: data.installments, installmentValue: data.installmentValue,
+    interestFree: data.interestFree, confirmedLowPrice: data.confirmedLowPrice === true
   };
   return ing_batch([item], 'manual', ctx.user);
 }
@@ -288,7 +289,7 @@ function adm_runs(ctx) {
 }
 
 var ADM_CONFIG_KEYS = ['siteUrl', 'sessionHours', 'pbkdf2Iterations', 'priorityDiscountPct', 'reportHour', 'reportEmailEnabled',
-  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'blockedTerms', 'fxFallbackApi'];
+  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'suspiciousDropPct', 'blockedTerms', 'fxFallbackApi'];
 
 function adm_configGet(ctx) {
   auth_requireRole(ctx, 'admin');
@@ -672,7 +673,9 @@ function cat_publicProduct(p, prefs, favSet, alertMap, pendingSet) {
     favorite: favSet ? !!favSet[p.id] : false,
     ignored: prefs ? (prefs.ignoredProducts || []).indexOf(p.id) >= 0 : false,
     alertPrice: alertMap && alertMap[p.id] ? alertMap[p.id].targetPrice : null,
-    refreshPending: pendingSet ? !!pendingSet[p.id] : false
+    refreshPending: pendingSet ? !!pendingSet[p.id] : false,
+    installments: p.installments, installmentValue: p.installmentValue, interestFree: p.interestFree,
+    offers: 1, offersMinBRL: p.priceBRL, offersStores: []
   };
 }
 
@@ -710,6 +713,8 @@ function cat_query(products, prefs, f) {
     if (f.newToday && !p.isNew) return false;
     if (f.droppedToday && !p.droppedToday) return false;
     if (f.backInStock && !p.backInStockToday) return false;
+    if (f.interestFree && !p.interestFree) return false;
+    if (f.multiStore && !(p.offers > 1)) return false;
     var disc = f.verifiedOnly ? (p.dropPct || 0) : Math.max(p.dropPct || 0, p.announcedDiscountPct || 0);
     if (f.verifiedOnly && !(p.dropPct > 0)) return false;
     if (minDisc && disc < minDisc) return false;
@@ -742,7 +747,25 @@ function cat_userContext(user) {
 
 function cat_userProducts(user) {
   var c = cat_userContext(user);
-  return db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending); });
+  var list = db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending); });
+  cat_attachOffers(list);
+  return list;
+}
+
+/** Marca, em cada produto, em quantas lojas ele existe e o menor preço entre elas (mesmo groupKey). */
+function cat_attachOffers(list) {
+  var g = {};
+  list.forEach(function (p) { if (p.groupKey) (g[p.groupKey] = g[p.groupKey] || []).push(p); });
+  Object.keys(g).forEach(function (k) {
+    var arr = g[k];
+    if (arr.length < 2) return;
+    var priced = arr.filter(function (x) { return x.priceBRL !== null && x.available; });
+    var min = priced.length ? Math.min.apply(null, priced.map(function (x) { return x.priceBRL; })) : null;
+    arr.forEach(function (p) {
+      p.offers = arr.length; p.offersMinBRL = min;
+      p.offersStores = arr.filter(function (x) { return x.id !== p.id; }).map(function (x) { return { store: x.store, priceBRL: x.priceBRL, available: x.available, interestFree: x.interestFree, installments: x.installments }; });
+    });
+  });
 }
 
 function cat_list(ctx, f) {
@@ -785,6 +808,7 @@ function cat_detail(ctx, data) {
     .map(function (h) {
       return { checkedAt: h.checkedAt, lastSeenAt: h.lastSeenAt || h.checkedAt, checks: h.checks || 1, currency: h.currency,
         price: h.price, priceBRL: h.priceBRL, fxRate: h.fxRate, shippingBRL: h.shippingBRL, taxesBRL: h.taxesBRL,
+        installments: h.installments, installmentValue: h.installmentValue, interestFree: h.interestFree,
         available: h.available, announcedOldPrice: h.announcedOldPrice, source: h.source };
     });
   var compare = [];
@@ -827,7 +851,7 @@ function cat_meta() {
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.2.0',
+  VERSION: '1.3.0',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,
@@ -845,13 +869,14 @@ var SCHEMA = {
     shippingBRL: 'n', taxesBRL: 'n', available: 'b', announcedOldPrice: 'n', announcedDiscountPct: 'n',
     prevPriceBRL: 'n', dropPct: 'n', minPriceBRL: 'n', minPriceAt: 'd', maxPriceBRL: 'n',
     firstSeenAt: 'd', lastCheckedAt: 'd', lastChangeAt: 'd', backInStockAt: 'd', isHistoricLow: 'b',
+    installments: 'n', installmentValue: 'n', interestFree: 'b',
     groupKey: 's', status: 's', mergedInto: 's', source: 's', notes: 's', targetPrice: 'n',
     legacyKey: 's', createdAt: 'd', updatedAt: 'd'
   },
   Historico: {
     id: 's', productId: 's', checkedAt: 'd', lastSeenAt: 'd', checks: 'n', currency: 's', price: 'n',
     priceBRL: 'n', fxRate: 'n', fxDate: 'd', shippingBRL: 'n', taxesBRL: 'n', available: 'b',
-    announcedOldPrice: 'n', source: 's'
+    announcedOldPrice: 'n', installments: 'n', installmentValue: 'n', interestFree: 'b', source: 's'
   },
   Lojas: { id: 's', name: 's', country: 's', currency: 's', url: 's', adapter: 's', active: 'b', notes: 's' },
   Categorias: { id: 's', name: 's', slug: 's', active: 'b', order: 'n' },
@@ -919,7 +944,8 @@ var DEFAULT_CONFIG = {
   allowSelfServiceReset: 'false',
   dailyDiscoveryTarget: '50',
   queueHours: '9,12,15,18,21',   // horários das rodadas do GPT que atendem os pedidos de atualização
-  autoQueueEnabled: 'true',      // processamento automático da aba Fila_Automacao (a cada 5 min)
+  autoQueueEnabled: 'true',
+  suspiciousDropPct: '60',       // queda maior que isso exige confirmação (evita gravar valor de parcela como preço)      // processamento automático da aba Fila_Automacao (a cada 5 min)
   // Termos que bloqueiam itens fora do escopo (armas, réplicas e componentes funcionais).
   blockedTerms: 'arma,armas,rifle,fuzil,pistola,revólver,revolver,réplica,replica,marcador,airsoft gun,' +
     'gearbox,hop-up,hop up,bucking,cano de precisão,inner barrel,pistão,piston,engrenagem,gatilho,mosfet,' +
@@ -1200,6 +1226,21 @@ function ing_normalize(raw, fxCache, opts) {
       fxDate = fxDate || (currency === 'BRL' ? '' : nowIso());
     }
     var old = sec_num(raw.announcedOldPrice, 'Preço anunciado');
+    // Parcelamento: {count, value, interestFree} ou campos soltos installments/installmentValue/interestFree.
+    var inst = raw.installments && typeof raw.installments === 'object' ? raw.installments : null;
+    var instCount = inst ? sec_num(inst.count, 'Parcelas') : sec_num(raw.installments, 'Parcelas');
+    var instValue = inst ? sec_num(inst.value, 'Valor da parcela') : sec_num(raw.installmentValue, 'Valor da parcela');
+    var interestFree = inst ? !!inst.interestFree : (raw.interestFree === true || raw.interestFree === 'true' || raw.interestFree === 'sim');
+    if (instCount !== null && (instCount < 1 || instCount > 48 || Math.round(instCount) !== instCount)) return { ok: false, reason: 'Número de parcelas inválido', name: name };
+    if (price !== null && instCount > 1 && instValue !== null) {
+      // Proteção principal: "4x de 250" não pode virar preço de 250.
+      if (Math.abs(price - instValue) <= Math.max(0.01, price * 0.02)) return { ok: false, reason: 'Preço igual ao valor da parcela (' + instCount + 'x). Envie o preço total à vista/no cartão em "price".', name: name };
+      var total = instCount * instValue;
+      if (total < price * 0.97) return { ok: false, reason: 'Parcelas (' + instCount + 'x ' + instValue + ') somam menos que o preço: dados incoerentes', name: name };
+      if (interestFree && total > price * 1.03) interestFree = false; // com juros, na prática
+    }
+    if (instCount === null || instCount <= 1) { instCount = null; instValue = null; interestFree = false; }
+    var sameAs = sec_str(raw.sameAs, 60);
     return { ok: true, item: {
       productId: raw.productId || '', name: name, brand: sec_str(raw.brand, 80), model: sec_str(raw.model, 120), category: category,
       store: sec_str(raw.store, 80, true, 'Loja'), url: url, image: sec_url(raw.image, false, 'Foto'),
@@ -1207,7 +1248,9 @@ function ing_normalize(raw, fxCache, opts) {
       shippingBRL: sec_num(raw.shippingBRL, 'Frete'), taxesBRL: sec_num(raw.taxesBRL, 'Impostos'), available: available,
       announcedOldPrice: old, announcedDiscountPct: old && price && old > price ? ing_round((old - price) / old * 100) : null,
       checkedAt: raw.checkedAt && !isNaN(new Date(raw.checkedAt)) ? new Date(raw.checkedAt).toISOString() : nowIso(),
-      groupKey: sec_str(raw.groupKey, 200) || ing_groupKey(raw.brand, raw.model), notes: sec_str(raw.notes, 500), source: sec_str(raw.source, 60) || 'automacao'
+      groupKey: sec_str(raw.groupKey, 200) || ing_groupKey(raw.brand, raw.model), notes: sec_str(raw.notes, 500), source: sec_str(raw.source, 60) || 'automacao',
+      installments: instCount, installmentValue: instValue, interestFree: interestFree, sameAs: sameAs,
+      confirmedLowPrice: raw.confirmedLowPrice === true
     } };
   } catch (e) {
     return { ok: false, reason: e.message || String(e), name: raw && raw.name };
@@ -1232,13 +1275,39 @@ function ing_findProduct(it) {
  * Registra uma observação. Retorna 'created' | 'updated' | 'unchanged'.
  * histIdx: índice do último registro de histórico por produto (atualizado aqui).
  */
+/** Liga a oferta a um produto de outra loja (mesmo item): compartilham o groupKey. */
+function ing_linkSameAs(it) {
+  if (!it.sameAs) return;
+  var ref = db_byId('Produtos', it.sameAs);
+  if (!ref) return;
+  if (!ref.groupKey) db_update('Produtos', ref, { groupKey: 'g:' + ref.id });
+  it.groupKey = ref.groupKey;
+}
+
+/** Menor preço atual entre as outras lojas do mesmo produto (referência para detectar valor de parcela). */
+function ing_groupMin(groupKey, exceptId) {
+  if (!groupKey) return null;
+  var m = null;
+  db_filter('Produtos', function (x) { return x.groupKey === groupKey && x.id !== exceptId && cat_visibleStatus(x) && x.priceBRL !== null; })
+    .forEach(function (x) { if (m === null || x.priceBRL < m) m = x.priceBRL; });
+  return m;
+}
+
 function ing_record(it, histIdx) {
   var now = it.checkedAt;
+  ing_linkSameAs(it);
   var p = ing_findProduct(it);
+  var lim = (parseFloat(cfg('suspiciousDropPct')) || 60) / 100;
+  if (it.priceBRL !== null && !it.confirmedLowPrice) {
+    var ref = p && p.priceBRL !== null ? p.priceBRL : ing_groupMin(it.groupKey || (p && p.groupKey), p && p.id);
+    if (ref && it.priceBRL < ref * (1 - lim)) {
+      return { result: 'rejected', product: p, reason: 'Queda suspeita de ' + Math.round((1 - it.priceBRL / ref) * 100) + '% (R$ ' + ref.toFixed(2) + ' → R$ ' + it.priceBRL.toFixed(2) + '). Pode ser valor de parcela. Se o preço total for esse mesmo, reenvie com confirmedLowPrice: true.' };
+    }
+  }
   var histRow = {
     id: db_newId('h'), checkedAt: now, lastSeenAt: now, checks: 1, currency: it.currency, price: it.price, priceBRL: it.priceBRL,
     fxRate: it.fxRate, fxDate: it.fxDate, shippingBRL: it.shippingBRL, taxesBRL: it.taxesBRL, available: it.available,
-    announcedOldPrice: it.announcedOldPrice, source: it.source
+    announcedOldPrice: it.announcedOldPrice, installments: it.installments, installmentValue: it.installmentValue, interestFree: it.interestFree, source: it.source
   };
   if (!p) {
     p = db_insert('Produtos', {
@@ -1246,6 +1315,7 @@ function ing_record(it, histIdx) {
       urlKey: ing_urlKey(it.url), image: it.image, currency: it.currency, price: it.price, priceBRL: it.priceBRL, fxRate: it.fxRate,
       fxDate: it.fxDate, fxSource: it.fxSource, shippingBRL: it.shippingBRL, taxesBRL: it.taxesBRL, available: it.available,
       announcedOldPrice: it.announcedOldPrice, announcedDiscountPct: it.announcedDiscountPct, prevPriceBRL: null, dropPct: null,
+      installments: it.installments, installmentValue: it.installmentValue, interestFree: it.interestFree,
       minPriceBRL: it.priceBRL, minPriceAt: it.priceBRL !== null ? now : '', maxPriceBRL: it.priceBRL, firstSeenAt: now,
       lastCheckedAt: now, lastChangeAt: now, isHistoricLow: false, groupKey: it.groupKey, status: 'active', source: it.source,
       notes: it.notes, createdAt: nowIso(), updatedAt: nowIso()
@@ -1273,6 +1343,8 @@ function ing_record(it, histIdx) {
   if (it.groupKey && !p.groupKey) patch.groupKey = it.groupKey;
   patch.shippingBRL = it.shippingBRL; patch.taxesBRL = it.taxesBRL;
   patch.announcedOldPrice = it.announcedOldPrice; patch.announcedDiscountPct = it.announcedDiscountPct;
+  if (it.groupKey && it.sameAs) patch.groupKey = it.groupKey;
+  if (it.priceBRL !== null) { patch.installments = it.installments; patch.installmentValue = it.installmentValue; patch.interestFree = it.interestFree; }
 
   if (last && samePrice && sameAvail) {
     db_update('Historico', last, { lastSeenAt: now, checks: (last.checks || 1) + 1 });
@@ -1334,6 +1406,7 @@ function ing_batchCore(items, source, user, opts) {
       var n = ing_normalize(Object.assign({ source: source }, opts.defaults || {}, raw || {}), fxCache);
       if (!n.ok) { stats.rejected++; stats.rejections.push({ name: n.name || '', reason: n.reason }); return; }
       var r = ing_record(n.item, histIdx);
+      if (r.result === 'rejected') { stats.rejected++; stats.rejections.push({ name: n.item.name, reason: r.reason }); return; }
       stats[r.result]++;
       touched.push(r.product.id);
       if (r.result === 'created') stats.createdIds.push(r.product.id);

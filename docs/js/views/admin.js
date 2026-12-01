@@ -134,6 +134,10 @@ function recordPrice(p, done) {
       { name: 'price', label: 'Preço na moeda original', type: 'number', required: false },
       { name: 'fxRate', label: 'Cotação para BRL (opcional)', type: 'number', hint: 'Vazio = cotação automática do dia.' },
       { name: 'announcedOldPrice', label: 'Preço “de” anunciado (opcional)', type: 'number' },
+      { name: 'installments', label: 'Parcelas (opcional)', type: 'number', hint: 'Ex.: 10. Em "Preço" vai sempre o valor TOTAL, nunca o da parcela.' },
+      { name: 'installmentValue', label: 'Valor de cada parcela (opcional)', type: 'number' },
+      { name: 'interestFree', label: 'Parcelamento sem juros', type: 'checkbox', value: false },
+      { name: 'confirmedLowPrice', label: 'Confirmo que o preço caiu muito de verdade', type: 'checkbox', value: false },
       { name: 'shippingBRL', label: 'Frete em R$ (opcional)', type: 'number' },
       { name: 'taxesBRL', label: 'Impostos em R$ (opcional)', type: 'number' },
       { name: 'available', label: 'Disponível', type: 'checkbox', value: true }
@@ -231,6 +235,7 @@ async function configTab(el) {
         { name: 'reportEmailEnabled', label: 'Enviar relatório por e-mail (exige liberar o escopo de e-mail no Apps Script; desativado por segurança)', type: 'checkbox', value: c.reportEmailEnabled === 'true' },
         { name: 'dailyDiscoveryTarget', label: 'Meta de novos produtos/dia', type: 'number', value: c.dailyDiscoveryTarget },
         { name: 'queueHours', label: 'Horários das rodadas dos pedidos de atualização (GPT)', value: c.queueHours, hint: 'Separados por vírgula. Devem bater com as tarefas agendadas no ChatGPT.' },
+        { name: 'suspiciousDropPct', label: 'Queda suspeita a partir de (%)', type: 'number', value: c.suspiciousDropPct, hint: 'Quedas maiores exigem confirmação. Evita gravar valor de parcela como preço.' },
         { name: 'autoQueueEnabled', label: 'Processar a aba Fila_Automacao automaticamente (a cada 5 min)', type: 'checkbox', value: c.autoQueueEnabled !== 'false' }
       ], { onSubmit: async (d) => { d.reportEmailEnabled = String(d.reportEmailEnabled); d.autoQueueEnabled = String(d.autoQueueEnabled); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
       h('div', { class: 'form-actions' },

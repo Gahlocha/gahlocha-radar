@@ -5,12 +5,13 @@ import { state } from '../state.js';
 
 const QUICK = [
   ['verifiedOnly', 'Queda comprovada'], ['historicLow', 'Menor preço'], ['availability', 'Em estoque', 'in'],
+  ['interestFree', 'Sem juros'], ['multiStore', 'Várias lojas'],
   ['newToday', 'Novos hoje'], ['droppedToday', 'Baixaram hoje'], ['backInStock', 'Voltaram']
 ];
 
 export async function catalogView(root, { params = {}, title = 'Catálogo', fixed = {} } = {}) {
   const f = Object.assign({ q: '', sort: 'best', page: 1 }, params, fixed);
-  ['newToday', 'droppedToday', 'backInStock', 'historicLow', 'verifiedOnly', 'favoritesOnly'].forEach((k) => { if (f[k] === '1') f[k] = true; });
+  ['newToday', 'droppedToday', 'backInStock', 'historicLow', 'verifiedOnly', 'favoritesOnly', 'interestFree', 'multiStore'].forEach((k) => { if (f[k] === '1') f[k] = true; });
   const grid = h('div', { class: 'grid' });
   const count = h('span', { class: 'muted small' });
   const more = h('button', { class: 'btn btn-wide' }, 'Carregar mais');

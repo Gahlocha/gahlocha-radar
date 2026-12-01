@@ -164,7 +164,8 @@ function adm_recordPrice(ctx, data) {
     productId: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store,
     url: p.url || data.url, image: p.image, currency: data.currency || 'BRL', price: data.price, priceBRL: data.priceBRL,
     fxRate: data.fxRate, shippingBRL: data.shippingBRL, taxesBRL: data.taxesBRL, available: data.available,
-    announcedOldPrice: data.announcedOldPrice
+    announcedOldPrice: data.announcedOldPrice, installments: data.installments, installmentValue: data.installmentValue,
+    interestFree: data.interestFree, confirmedLowPrice: data.confirmedLowPrice === true
   };
   return ing_batch([item], 'manual', ctx.user);
 }
@@ -284,7 +285,7 @@ function adm_runs(ctx) {
 }
 
 var ADM_CONFIG_KEYS = ['siteUrl', 'sessionHours', 'pbkdf2Iterations', 'priorityDiscountPct', 'reportHour', 'reportEmailEnabled',
-  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'blockedTerms', 'fxFallbackApi'];
+  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'suspiciousDropPct', 'blockedTerms', 'fxFallbackApi'];
 
 function adm_configGet(ctx) {
   auth_requireRole(ctx, 'admin');

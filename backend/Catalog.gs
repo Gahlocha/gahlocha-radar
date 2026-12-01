@@ -36,7 +36,9 @@ function cat_publicProduct(p, prefs, favSet, alertMap, pendingSet) {
     favorite: favSet ? !!favSet[p.id] : false,
     ignored: prefs ? (prefs.ignoredProducts || []).indexOf(p.id) >= 0 : false,
     alertPrice: alertMap && alertMap[p.id] ? alertMap[p.id].targetPrice : null,
-    refreshPending: pendingSet ? !!pendingSet[p.id] : false
+    refreshPending: pendingSet ? !!pendingSet[p.id] : false,
+    installments: p.installments, installmentValue: p.installmentValue, interestFree: p.interestFree,
+    offers: 1, offersMinBRL: p.priceBRL, offersStores: []
   };
 }
 
@@ -74,6 +76,8 @@ function cat_query(products, prefs, f) {
     if (f.newToday && !p.isNew) return false;
     if (f.droppedToday && !p.droppedToday) return false;
     if (f.backInStock && !p.backInStockToday) return false;
+    if (f.interestFree && !p.interestFree) return false;
+    if (f.multiStore && !(p.offers > 1)) return false;
     var disc = f.verifiedOnly ? (p.dropPct || 0) : Math.max(p.dropPct || 0, p.announcedDiscountPct || 0);
     if (f.verifiedOnly && !(p.dropPct > 0)) return false;
     if (minDisc && disc < minDisc) return false;
@@ -106,7 +110,25 @@ function cat_userContext(user) {
 
 function cat_userProducts(user) {
   var c = cat_userContext(user);
-  return db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending); });
+  var list = db_filter('Produtos', cat_visibleStatus).map(function (p) { return cat_publicProduct(p, c.prefs, c.favSet, c.alertMap, c.pending); });
+  cat_attachOffers(list);
+  return list;
+}
+
+/** Marca, em cada produto, em quantas lojas ele existe e o menor preço entre elas (mesmo groupKey). */
+function cat_attachOffers(list) {
+  var g = {};
+  list.forEach(function (p) { if (p.groupKey) (g[p.groupKey] = g[p.groupKey] || []).push(p); });
+  Object.keys(g).forEach(function (k) {
+    var arr = g[k];
+    if (arr.length < 2) return;
+    var priced = arr.filter(function (x) { return x.priceBRL !== null && x.available; });
+    var min = priced.length ? Math.min.apply(null, priced.map(function (x) { return x.priceBRL; })) : null;
+    arr.forEach(function (p) {
+      p.offers = arr.length; p.offersMinBRL = min;
+      p.offersStores = arr.filter(function (x) { return x.id !== p.id; }).map(function (x) { return { store: x.store, priceBRL: x.priceBRL, available: x.available, interestFree: x.interestFree, installments: x.installments }; });
+    });
+  });
 }
 
 function cat_list(ctx, f) {
@@ -149,6 +171,7 @@ function cat_detail(ctx, data) {
     .map(function (h) {
       return { checkedAt: h.checkedAt, lastSeenAt: h.lastSeenAt || h.checkedAt, checks: h.checks || 1, currency: h.currency,
         price: h.price, priceBRL: h.priceBRL, fxRate: h.fxRate, shippingBRL: h.shippingBRL, taxesBRL: h.taxesBRL,
+        installments: h.installments, installmentValue: h.installmentValue, interestFree: h.interestFree,
         available: h.available, announcedOldPrice: h.announcedOldPrice, source: h.source };
     });
   var compare = [];

@@ -392,3 +392,44 @@ test('atualizar meus produtos: Mercado Livre na hora, demais na fila, 1x por dia
   rt.clearCache();
   assert.ok(rt.call('refresh.request', {}, u.token).ok, 'libera no dia seguinte');
 });
+
+test('parcelamento: nunca grava valor da parcela como preço e mostra sem juros', () => {
+  const rt = boot();
+  const u = makeUser(rt, 'parc');
+  let r = rt.call('ingest', { items: [item({ price: 250, installments: { count: 4, value: 250, interestFree: true } })] }, null, KEY).data;
+  assert.equal(r.rejected, 1); assert.match(r.rejections[0].reason, /valor da parcela/);
+  r = rt.call('ingest', { items: [item({ price: 1000, installments: { count: 4, value: 250, interestFree: true } })] }, null, KEY).data;
+  assert.equal(r.created, 1);
+  const p = rt.call('products.list', { interestFree: true }, u.token).data.items[0];
+  assert.equal(p.priceBRL, 1000); assert.equal(p.installments, 4); assert.equal(p.installmentValue, 250); assert.equal(p.interestFree, true);
+  // queda brusca suspeita (ex.: página mostrando só a parcela) é barrada até confirmação
+  rt.advance(86400000);
+  r = rt.call('ingest', { items: [item({ price: 250 })] }, null, KEY).data;
+  assert.equal(r.rejected, 1); assert.match(r.rejections[0].reason, /Queda suspeita/);
+  assert.equal(rt.ctx.db_all('Produtos')[0].priceBRL, 1000, 'preço não foi sobrescrito');
+  r = rt.call('ingest', { items: [item({ price: 250, confirmedLowPrice: true })] }, null, KEY).data;
+  assert.equal(r.updated, 1);
+  // parcelas incoerentes e "sem juros" que na verdade tem juros
+  r = rt.call('ingest', { items: [item({ url: 'https://x/2', name: 'B', price: 1000, installments: { count: 10, value: 50 } })] }, null, KEY).data;
+  assert.match(r.rejections[0].reason, /somam menos/);
+  rt.call('ingest', { items: [item({ url: 'https://x/3', name: 'C', brand: 'K', model: 'C', price: 1000, installments: { count: 10, value: 120, interestFree: true } })] }, null, KEY);
+  assert.equal(rt.ctx.db_all('Produtos').find((x) => x.name === 'C').interestFree, false);
+});
+
+test('mesmo produto em várias lojas: sameAs liga ofertas e todas ficam guardadas', () => {
+  const rt = boot();
+  const u = makeUser(rt, 'multi');
+  rt.call('ingest', { items: [item({ name: 'Lente Dye i5 Smoke', brand: '', model: '', store: 'Bravo Paintball', url: 'https://bravo/smoke', price: 300 })] }, null, KEY);
+  const main = rt.ctx.db_all('Produtos')[0];
+  rt.call('ingest', { items: [
+    { sameAs: main.id, name: 'Lente i5 Smoke original Dye', category: 'Máscaras e lentes Dye', store: 'Mercado Livre', url: 'https://ml/smoke', price: 340, installments: { count: 10, value: 34, interestFree: true } },
+    { sameAs: main.id, name: 'Dye i5 Smoke Lens', category: 'Máscaras e lentes Dye', store: 'AliExpress', url: 'https://ali/smoke', currency: 'USD', price: 40 }
+  ] }, null, KEY);
+  const list = rt.call('products.list', {}, u.token).data.items;
+  assert.equal(list.length, 3, 'cada loja é guardada, mesmo a mais cara');
+  const ml = list.find((p) => p.store === 'Mercado Livre');
+  assert.equal(ml.offers, 3); assert.equal(ml.offersMinBRL, 220); assert.equal(ml.interestFree, true);
+  assert.equal(rt.call('products.list', { multiStore: true }, u.token).data.total, 3);
+  const d = rt.call('products.detail', { id: main.id }, u.token).data;
+  assert.deepEqual(d.compare.map((c) => c.store), ['AliExpress', 'Bravo Paintball', 'Mercado Livre']);
+});

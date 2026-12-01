@@ -456,3 +456,9 @@ body::after {
 }
 
 .health + .kpis { margin-bottom: 14px; }
+
+.price-inst { font-size: .76rem; color: #cbbfe3; }
+.price-inst.free strong { color: var(--green); }
+.offers-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(163, 123, 255, .45); background: rgba(140, 92, 255, .14); color: #e3d6ff; font: inherit; font-size: .72rem; font-weight: 600; }
+.offers-pill:hover { background: rgba(140, 92, 255, .28); }

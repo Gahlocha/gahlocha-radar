@@ -25,6 +25,11 @@ function availability(p) {
   return p.available ? h('span', { class: 'avail in' }, 'Em estoque') : h('span', { class: 'avail out' }, 'Indisponível');
 }
 
+export function installmentLine(p) {
+  if (!(p.installments > 1) || !p.installmentValue) return null;
+  return h('div', { class: 'price-inst' + (p.interestFree ? ' free' : '') }, `ou ${p.installments}x de ${money(p.installmentValue)}`, p.interestFree ? h('strong', {}, ' sem juros') : ' com juros');
+}
+
 export function priceBlock(p) {
   const intl = p.currency && p.currency !== 'BRL' && p.price !== null;
   return h('div', { class: 'price-block' },
@@ -32,6 +37,7 @@ export function priceBlock(p) {
     intl ? h('div', { class: 'price-intl' }, `${money(p.price, p.currency)} · cotação ${p.fxRate ? p.fxRate.toLocaleString('pt-BR', { maximumFractionDigits: 4 }) : '—'}`) : null,
     p.prevPriceBRL ? h('div', { class: 'price-prev' }, 'Antes ', h('s', {}, money(p.prevPriceBRL))) :
       (p.announcedOldPrice ? h('div', { class: 'price-prev' }, 'De ', h('s', {}, money(p.announcedOldPrice, p.currency || 'BRL')), h('span', { class: 'muted' }, ' (loja)')) : null),
+    installmentLine(p),
     p.minPriceBRL !== null && p.minPriceBRL !== undefined ? h('div', { class: 'price-min' + (p.isHistoricLow ? ' is-low' : '') }, p.isHistoricLow ? '★ Menor preço histórico' : `Mínimo: ${money(p.minPriceBRL)}`) : null);
 }
 
@@ -69,6 +75,8 @@ export function productCard(p, { onChange } = {}) {
       h('div', { class: 'card-foot' }, availability(p),
         p.shippingBRL !== null && p.shippingBRL !== undefined ? h('span', {}, p.shippingBRL === 0 ? 'Frete grátis' : `Frete ${money(p.shippingBRL)}`) : null,
         h('span', { class: 'muted', title: dateTime(p.lastCheckedAt) }, icon('clock', 12), ' ', ago(p.lastCheckedAt))),
+      p.offers > 1 ? h('button', { class: 'offers-pill', onclick: () => openProduct(p.id, { tab: 'lojas', onChange }), title: p.offersStores.map((o) => `${o.store}: ${money(o.priceBRL)}`).join('\n') },
+        icon('store', 12), ` Em ${p.offers} lojas`, p.offersMinBRL !== null && p.offersMinBRL < p.priceBRL ? ` · a partir de ${money(p.offersMinBRL)}` : (p.offersMinBRL === p.priceBRL ? ' · este é o menor' : '')) : null,
       p.alertPrice ? h('div', { class: 'alert-pill' }, icon('bell', 12), ` Alerta em ${money(p.alertPrice)}`) : null,
       h('div', { class: 'card-actions' },
         p.url && !p.url.includes('legado.invalid') ? h('a', { class: 'btn btn-primary btn-sm grow', href: p.url, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Consultar oferta', icon('external', 14)) :
@@ -137,7 +145,8 @@ function historyTab(data) {
           h('thead', {}, h('tr', {}, h('th', {}, 'Primeira'), h('th', {}, 'Última'), h('th', {}, 'Nº'), h('th', {}, 'Preço'), h('th', {}, 'Original'), h('th', {}, 'Estoque'))),
           h('tbody', {}, data.history.slice().reverse().map((r) => h('tr', {},
             h('td', {}, dateTime(r.checkedAt)), h('td', {}, dateTime(r.lastSeenAt)), h('td', {}, String(r.checks)),
-            h('td', {}, money(r.priceBRL)), h('td', {}, r.currency !== 'BRL' && r.price !== null ? money(r.price, r.currency) : '—'),
+            h('td', {}, money(r.priceBRL), r.installments > 1 ? h('div', { class: 'muted small' }, `${r.installments}x ${money(r.installmentValue)}${r.interestFree ? ' s/ juros' : ''}`) : null),
+            h('td', {}, r.currency !== 'BRL' && r.price !== null ? money(r.price, r.currency) : '—'),
             h('td', {}, r.available ? 'Sim' : 'Não')))))) : empty('Nenhuma consulta registrada ainda.')));
   };
   ranges.forEach((d) => chips.appendChild(h('button', { class: 'chip-btn', dataset: { d }, onclick: () => render(d) }, `${d} dias`)));
@@ -155,8 +164,9 @@ function discountNote(p) {
 
 function compareTab(data) {
   const list = data.compare.length ? data.compare : [data.product];
-  if (list.length < 2) return h('div', {}, empty('Ainda não há este mesmo produto (marca + modelo) em outras lojas.'), compareRow(list[0], list[0]));
-  return h('div', { class: 'compare' }, list.map((o) => compareRow(o, list[0])));
+  if (list.length < 2) return h('div', {}, empty('Ainda não encontramos este produto em outras lojas. A pesquisa diária procura e registra as outras ofertas.'), compareRow(list[0], list[0]));
+  return h('div', { class: 'compare' }, h('p', { class: 'muted small' }, 'Todas as lojas ficam registradas, mesmo as mais caras: às vezes vale pagar um pouco mais pela loja preferida, pelo frete ou pelo parcelamento.'),
+    list.map((o) => compareRow(o, list[0])));
 }
 
 function compareRow(o, best) {
@@ -164,7 +174,8 @@ function compareRow(o, best) {
   return h('div', { class: 'compare-row' + (o.id === best.id && o.priceBRL !== null ? ' best' : '') },
     h('div', {}, h('strong', {}, o.store), h('div', { class: 'muted small' }, o.available ? 'Em estoque' : 'Indisponível', ' · ', ago(o.lastCheckedAt))),
     h('div', { class: 'right' }, h('div', { class: 'price-now sm' }, money(o.priceBRL)),
-      h('div', { class: 'muted small' }, o.shippingBRL !== null && o.shippingBRL !== undefined ? `+ frete ${money(o.shippingBRL)} = ${money(total)}` : 'frete não informado')),
+      h('div', { class: 'muted small' }, o.shippingBRL !== null && o.shippingBRL !== undefined ? `+ frete ${money(o.shippingBRL)} = ${money(total)}` : 'frete não informado'),
+      installmentLine(o)),
     o.url && !o.url.includes('legado.invalid') ? h('a', { class: 'icon-btn', href: o.url, target: '_blank', rel: 'noopener noreferrer nofollow', 'aria-label': 'Abrir oferta' }, icon('external', 16)) : h('span'));
 }
 
