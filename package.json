@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node tools/dev-server.js --seed",
     "build": "node tools/build-single.js",
-    "test": "node --test tests/backend.test.js tests/frontend.test.mjs",
+    "test": "node --test tests/backend.test.js tests/queue.test.js tests/frontend.test.mjs",
     "e2e": "python3 tests/e2e.py",
     "push:backend": "clasp push"
   },

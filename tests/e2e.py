@@ -81,10 +81,19 @@ with sync_playwright() as p:
     page.locator('.card').nth(1).get_by_role('button', name='Não tenho interesse').click()
     page.wait_for_timeout(500)
     assert page.locator('.card').count() == n0 - 1
-    page.locator('.bottom-nav a[data-route="preferencias"]').click()
+    page.locator('.topbar a[href="#/preferencias"]').click()
     expect(page.get_by_role('button', name='Restaurar')).to_have_count(1)
     page.get_by_role('button', name='Restaurar').click()
     expect(page.get_by_text('Nenhum produto ignorado.')).to_be_visible()
+
+    # lojas: sugerir nova loja
+    page.locator('.bottom-nav a[data-route="lojas"]').click()
+    expect(page.locator('.store-card').first).to_be_visible()
+    page.get_by_label('Nome da loja *').fill('Airsoft Center Teste')
+    page.get_by_label('Site *').fill('https://airsoftcenter-teste.com.br')
+    page.get_by_role('button', name='Enviar sugestão').click()
+    expect(page.locator('.list-item', has_text='Airsoft Center Teste')).to_be_visible()
+    page.screenshot(path=f'{shots}/05b-lojas-mobile.png', full_page=True)
 
     # solicitar novo produto
     page.locator('.bottom-nav a.fab').click()
@@ -125,6 +134,14 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Aprovar e monitorar').click()
     expect(page.locator('.list-item', has_text='Lente Dye i5 Prizm')).to_have_count(0)
 
+    page.get_by_role('link', name='Lojas sugeridas').click()
+    page.locator('.list-item', has_text='Airsoft Center Teste').get_by_role('button', name='Aprovar').click()
+    page.get_by_role('button', name='Aprovar e monitorar').click()
+    expect(page.locator('.list-item', has_text='Airsoft Center Teste')).to_have_count(0)
+    page.get_by_role('link', name='Automação').click()
+    expect(page.locator('.health')).to_be_visible()
+    page.screenshot(path=f'{shots}/09b-admin-automacao.png', full_page=True)
+
     page.get_by_role('link', name='Produtos').click()
     expect(page.locator('.list-item').first).to_be_visible()
     page.locator('.list-item', has_text='Lente Dye i5 Prizm').get_by_role('button', name='Lançar preço').click()
@@ -161,7 +178,7 @@ with sync_playwright() as p:
     page.screenshot(path=f'{shots}/11-admin-mobile.png', full_page=True)
     overflow = page.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
     assert not overflow, 'sem rolagem horizontal no celular'
-    page.locator('.bottom-nav a[data-route="preferencias"]').click()
+    page.locator('.topbar a[href="#/preferencias"]').click()
     page.get_by_role('button', name='Sair').click()
     page.get_by_role('button', name='Sair').last.click()
     expect(page.get_by_role('button', name='Entrar', exact=True).last).to_be_visible()

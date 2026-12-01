@@ -139,7 +139,7 @@ export function form(fields, { submitLabel = 'Salvar', onSubmit, secondary } = {
     else if (fd.type === 'checkbox') {
       f.appendChild(h('label', { class: 'check' }, h('input', { type: 'checkbox', name: fd.name, checked: !!fd.value }), h('span', {}, fd.label)));
       continue;
-    } else input = h('input', { id, name: fd.name, type: fd.type === 'number' ? 'text' : (fd.type || 'text'), // número como texto: aceita vírgula no teclado pt-BR value: fd.value ?? '', required: fd.required, autocomplete: fd.autocomplete || 'off',
+    } else input = h('input', { id, name: fd.name, type: fd.type === 'number' ? 'text' : (fd.type || 'text'), /* número como texto: aceita vírgula no teclado pt-BR */ value: fd.value ?? '', required: fd.required, autocomplete: fd.autocomplete || 'off',
       inputmode: fd.type === 'number' ? 'decimal' : null, pattern: fd.type === 'number' ? '[0-9]*[.,]?[0-9]*' : null, maxlength: fd.max || 300, placeholder: fd.placeholder || '' });
     f.appendChild(h('div', { class: 'field' }, h('label', { for: id }, fd.label, fd.required ? h('span', { class: 'req' }, ' *') : null), input, fd.hint ? h('small', {}, fd.hint) : null));
   }

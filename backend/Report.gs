@@ -99,7 +99,14 @@ function rep_text(r) {
 /** Executado pelo gatilho diário (ou pela automação com finalize=true). */
 function rep_dailyJob() {
   db_reset();
-  return withLock(function () {
+  return withLock(rep_dailyJobCore);
+}
+
+/** Usado pela fila de automação, que já segura o bloqueio. */
+function rep_buildAndStoreUnlocked() { return rep_dailyJobCore(); }
+
+function rep_dailyJobCore() {
+  return (function () {
     var content = rep_build();
     var sent = 0;
     var emailOn = cfg('reportEmailEnabled') === 'true';
@@ -115,7 +122,7 @@ function rep_dailyJob() {
     var row = db_insert('Relatorios', { id: db_newId('rep'), date: todayKey(), createdAt: nowIso(), content: content, recipients: sent });
     logAction(null, 'daily_report', { recipients: sent, best: content.best.length });
     return { id: row.id, recipients: sent, content: content };
-  });
+  })();
 }
 
 function rep_latestForUser(ctx) {

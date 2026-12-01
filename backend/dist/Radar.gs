@@ -288,7 +288,7 @@ function adm_runs(ctx) {
 }
 
 var ADM_CONFIG_KEYS = ['siteUrl', 'sessionHours', 'pbkdf2Iterations', 'priorityDiscountPct', 'reportHour', 'reportEmailEnabled',
-  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'blockedTerms', 'fxFallbackApi'];
+  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'blockedTerms', 'fxFallbackApi'];
 
 function adm_configGet(ctx) {
   auth_requireRole(ctx, 'admin');
@@ -361,11 +361,11 @@ var ROUTES = {
                               var r = ing_batch(d.items, 'automacao', null);
                               if (d.finalize) { var rep = rep_dailyJob(); r.report = rep_text(Object.assign({ priceAlerts: [] }, rep.content)); }
                               return r; } },
-  'queue.export':         { level: 'key', fn: function () { return q_export(); } },
+  'queue.export':         { level: 'key', fn: function () { return rq_export(); } },
   'report.text':          { level: 'key', fn: function () { var l = rep_lastReport(); return { text: l ? rep_text(Object.assign({ priceAlerts: [] }, l.content)) : '' }; } },
   'catalog.export':       { level: 'key', fn: function () {
                               // Lista para a automação atualizar preços (sem dados de usuários).
-                              var pend = q_pendingSet();
+                              var pend = rq_pendingSet();
                               return db_filter('Produtos', function (p) { return p.status === 'active' || p.status === 'watching'; }).map(function (p) {
                                 return { productId: p.id, priority: !!pend[p.id], name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store, url: p.url,
                                   currency: p.currency, lastPrice: p.price, lastPriceBRL: p.priceBRL, available: p.available, lastCheckedAt: p.lastCheckedAt };
@@ -386,8 +386,10 @@ var ROUTES = {
   'prefs.priceAlert':     { level: 'user', fn: function (c, d) { return prefs_setPriceAlert(c, d); } },
   'requests.create':      { level: 'user', fn: function (c, d) { return req_create(c, d); } },
   'requests.mine':        { level: 'user', fn: function (c) { return req_mine(c); } },
-  'refresh.status':       { level: 'user', fn: function (c) { return q_status(c); } },
-  'refresh.request':      { level: 'user', fn: function (c) { return q_request(c); } },
+  'refresh.status':       { level: 'user', fn: function (c) { return rq_status(c); } },
+  'refresh.request':      { level: 'user', fn: function (c) { return rq_request(c); } },
+  'stores.list':          { level: 'user', fn: function (c) { return st_list(c); } },
+  'stores.suggest':       { level: 'user', fn: function (c, d) { return st_suggest(c, d); } },
   'report.latest':        { level: 'user', fn: function (c) { return rep_latestForUser(c); } },
 
   'requests.list':        { level: 'curator', fn: function (c, d) { return req_list(c, d); } },
@@ -398,6 +400,8 @@ var ROUTES = {
   'admin.entityList':     { level: 'curator', fn: function (c, d) { return adm_entityList(c, d); } },
   'admin.duplicates':     { level: 'curator', fn: function (c) { return adm_duplicates(c); } },
   'admin.merge':          { level: 'curator', fn: function (c, d) { return adm_merge(c, d); } },
+  'admin.storeSuggestions': { level: 'curator', fn: function (c, d) { return st_suggestions(c, d); } },
+  'admin.storeReview':    { level: 'curator', fn: function (c, d) { return st_review(c, d); } },
   'admin.runs':           { level: 'curator', fn: function (c) { return adm_runs(c); } },
 
   'admin.users':          { level: 'admin', fn: function (c) { return adm_users(c); } },
@@ -411,13 +415,16 @@ var ROUTES = {
   'admin.import':         { level: 'admin', fn: function (c, d) { return adm_import(c, d); } },
   'admin.runReport':      { level: 'admin', fn: function (c) { var r = rep_dailyJob(); return { recipients: r.recipients, text: rep_text(Object.assign({ priceAlerts: [] }, r.content)) }; } },
   'admin.ingestKey':      { level: 'admin', fn: function (c, d) { return adm_ingestKey(c, d); } },
+  'admin.autoStatus':     { level: 'admin', fn: function () { return aq_status(); } },
+  'admin.autoProcess':    { level: 'admin', fn: function (c) { var r = aq_process({ budgetMs: 60000, source: 'painel:' + c.user.username }); logAction(c.user, 'auto_queue_manual', r); return r; } },
+  'admin.autoRetry':      { level: 'admin', fn: function (c, d) { var r = aq_retry(d.batchIds); logAction(c.user, 'auto_queue_retry', r); return r; } },
   'admin.migrate':        { level: 'admin', fn: function (c) { var r = setup_migrateLegacy(); logAction(c.user, 'migrate_run', r); return r; } }
 };
 
 function api_handle(body) {
   db_reset();
   var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('SCHEMA_VERSION') !== APP.VERSION) setup_ensureSchema();
+  if (props.getProperty('SCHEMA_VERSION') !== APP.VERSION) setup_ensureSchema(true);
   var route = ROUTES[body && body.action];
   if (!route) throw new AppError('not_found', 'Ação desconhecida.', 404);
   var data = (body.data && typeof body.data === 'object') ? body.data : {};
@@ -730,7 +737,7 @@ function cat_userContext(user) {
   db_filter('Favoritos', function (f) { return f.userId === user.id; }).forEach(function (f) { favSet[f.productId] = true; });
   var alertMap = {};
   db_filter('Alertas', function (a) { return a.userId === user.id && a.active; }).forEach(function (a) { alertMap[a.productId] = a; });
-  return { prefs: prefs, favSet: favSet, alertMap: alertMap, pending: q_pendingSet() };
+  return { prefs: prefs, favSet: favSet, alertMap: alertMap, pending: rq_pendingSet() };
 }
 
 function cat_userProducts(user) {
@@ -820,7 +827,7 @@ function cat_meta() {
 
 var APP = {
   NAME: 'Gahlocha Radar',
-  VERSION: '1.1.0',
+  VERSION: '1.2.0',
   PBKDF2_ITERATIONS: 10000,     // ajuste em Config (pbkdf2Iterations) se o login ficar lento
   SESSION_HOURS_DEFAULT: 168,   // 7 dias
   MAX_LOGIN_FAILS: 5,
@@ -873,7 +880,13 @@ var SCHEMA = {
     id: 's', startedAt: 'd', finishedAt: 'd', source: 's', received: 'n', created: 'n', updated: 'n',
     unchanged: 'n', rejected: 'n', status: 's', message: 's'
   },
-  Fila: { id: 's', productId: 's', userId: 's', username: 's', requestedAt: 'd', status: 's', doneAt: 'd' },
+  PedidosAtualizacao: { id: 's', productId: 's', userId: 's', username: 's', requestedAt: 'd', status: 's', doneAt: 'd' },
+  // Fila escrita pelo ChatGPT (conector do Google Drive). Cabeçalhos definidos em automation/queue-schema.json.
+  Fila_Automacao: { batchId: 's', createdAt: 'd', payload: 's', status: 's', processedAt: 'd', result: 's', finalize: 'b', notes: 's' },
+  SugestoesLojas: {
+    id: 's', userId: 's', username: 's', name: 's', url: 's', country: 's', currency: 's', notes: 's', status: 's',
+    createdAt: 'd', reviewedBy: 's', reviewedAt: 'd', reviewNote: 's', storeId: 's'
+  },
   Relatorios: { id: 's', date: 's', createdAt: 'd', content: 'j', recipients: 'n' },
   Config: { key: 's', value: 's' }
 };
@@ -905,7 +918,8 @@ var DEFAULT_CONFIG = {
   reportEmailEnabled: 'false',
   allowSelfServiceReset: 'false',
   dailyDiscoveryTarget: '50',
-  queueHours: '9,12,15,18,21',   // horários das rodadas do GPT que processam a fila
+  queueHours: '9,12,15,18,21',   // horários das rodadas do GPT que atendem os pedidos de atualização
+  autoQueueEnabled: 'true',      // processamento automático da aba Fila_Automacao (a cada 5 min)
   // Termos que bloqueiam itens fora do escopo (armas, réplicas e componentes funcionais).
   blockedTerms: 'arma,armas,rifle,fuzil,pistola,revólver,revolver,réplica,replica,marcador,airsoft gun,' +
     'gearbox,hop-up,hop up,bucking,cano de precisão,inner barrel,pistão,piston,engrenagem,gatilho,mosfet,' +
@@ -1244,6 +1258,12 @@ function ing_record(it, histIdx) {
   }
 
   var last = histIdx[p.id];
+  // Idempotência: observação igual ou mais antiga do que o já registrado não gera nada novo
+  // (reprocessar um lote interrompido não duplica histórico nem consultas).
+  if (last && String(it.checkedAt) <= String(last.lastSeenAt || last.checkedAt) && String(it.checkedAt) >= String(last.checkedAt)) {
+    return { result: 'duplicate', product: p };
+  }
+  if (last && String(it.checkedAt) < String(last.checkedAt)) return { result: 'duplicate', product: p };
   var samePrice = last && ((last.priceBRL === null && it.priceBRL === null) || (last.priceBRL !== null && it.priceBRL !== null && Math.abs(last.priceBRL - it.priceBRL) < 0.01));
   var sameAvail = last && !!last.available === !!it.available;
   var patch = { lastCheckedAt: now, updatedAt: nowIso(), status: p.status === 'watching' ? 'active' : p.status };
@@ -1298,28 +1318,33 @@ function ing_brandEnsure(brand) {
 
 /** Processa um lote. source: 'automacao' | 'importacao' | 'manual'. */
 function ing_batch(items, source, user) {
+  return withLock(function () { db_reset(); return ing_batchCore(items, source, user, {}); });
+}
+
+/** Processa um lote sem adquirir bloqueio (o chamador deve segurar o LockService). */
+function ing_batchCore(items, source, user, opts) {
+  opts = opts || {};
   if (!Array.isArray(items)) throw new AppError('validation', 'Envie "items" como lista.');
   if (items.length > 500) throw new AppError('validation', 'Máximo de 500 itens por lote.');
-  return withLock(function () {
-    db_reset();
-    var run = db_insert('Pesquisas', { id: db_newId('r'), startedAt: nowIso(), source: source, received: items.length, status: 'running' });
-    var stats = { received: items.length, created: 0, updated: 0, unchanged: 0, rejected: 0, rejections: [], createdIds: [] };
+  return (function () {
+    var run = db_insert('Pesquisas', { id: db_newId('r'), startedAt: nowIso(), source: opts.label ? source + ':' + opts.label : source, received: items.length, status: 'running' });
+    var stats = { received: items.length, created: 0, updated: 0, unchanged: 0, duplicate: 0, rejected: 0, rejections: [], createdIds: [] };
     var fxCache = {}, histIdx = ing_lastHistoryIndex(), touched = [];
     items.forEach(function (raw) {
-      var n = ing_normalize(Object.assign({ source: source }, raw || {}), fxCache);
+      var n = ing_normalize(Object.assign({ source: source }, opts.defaults || {}, raw || {}), fxCache);
       if (!n.ok) { stats.rejected++; stats.rejections.push({ name: n.name || '', reason: n.reason }); return; }
       var r = ing_record(n.item, histIdx);
       stats[r.result]++;
       touched.push(r.product.id);
       if (r.result === 'created') stats.createdIds.push(r.product.id);
     });
-    q_markDone(touched);
-    db_update('Pesquisas', run, { finishedAt: nowIso(), created: stats.created, updated: stats.updated, unchanged: stats.unchanged,
+    rq_markDone(touched);
+    db_update('Pesquisas', run, { finishedAt: nowIso(), created: stats.created, updated: stats.updated, unchanged: stats.unchanged + stats.duplicate,
       rejected: stats.rejected, status: 'ok', message: stats.rejections.slice(0, 20).map(function (r) { return r.name + ': ' + r.reason; }).join(' | ').slice(0, 2000) });
     logAction(user || null, 'ingest_' + source, { received: stats.received, created: stats.created, updated: stats.updated, rejected: stats.rejected });
     stats.runId = run.id;
     return stats;
-  });
+  })();
 }
 
 function ing_checkKey(key) {
@@ -1493,12 +1518,248 @@ function prefs_overview(ctx) {
 /* ======================= Queue.gs ======================= */
 
 /**
- * Fila de atualização pedida pelos usuários ("Atualizar meus produtos", 1x por dia).
+ * Fila de automação via Google Sheets (aba Fila_Automacao).
+ *
+ * O ChatGPT (conector do Google Drive) acrescenta linhas:
+ *   batchId | createdAt | payload | status | processedAt | result | finalize | notes
+ * com status "pending" e payload JSON: {"items":[...]} (ou a lista diretamente).
+ *
+ * Um gatilho a cada 5 minutos chama aq_processTrigger(), que:
+ *  - usa tryLock (nunca roda em paralelo com outra execução nem com escritas do Radar);
+ *  - processa os lotes em ordem de createdAt, reutilizando ing_batchCore();
+ *  - marca processing → completed | error, gravando resultado e motivos de rejeição;
+ *  - recupera lotes presos em "processing" (execução interrompida) sem duplicar observações
+ *    (o checkedAt de cada item é determinístico e ing_record ignora observações já registradas);
+ *  - gera o relatório quando um lote com finalize=true termina e não há lotes anteriores pendentes.
+ * Só escreve nas colunas status, processedAt, result e notes, localizando a linha pelo batchId.
+ */
+
+var AQ_SHEET = 'Fila_Automacao';
+var AQ_MAX_ITEMS = 500;
+var AQ_MAX_PAYLOAD = 49000;        // limite de 50.000 caracteres por célula no Sheets
+var AQ_STALE_MINUTES = 15;          // "processing" mais antigo que isso é considerado interrompido
+var AQ_TIME_BUDGET_MS = 270000;     // 4,5 min (execução máxima do Apps Script: 6 min)
+
+function aq_rows() {
+  delete _DB_CACHE[AQ_SHEET];
+  return db_all(AQ_SHEET).filter(function (r) { return r.batchId || r.payload; });
+}
+
+/** Atualiza apenas as colunas indicadas, relocalizando a linha pelo batchId (a planilha pode ter mudado). */
+function aq_patch(batchId, rowHint, patch) {
+  var t = db_table(AQ_SHEET);
+  var sh = t.sheet;
+  var colOf = function (h) { return t.headers.indexOf(h) + 1; };
+  var row = rowHint;
+  var idCol = colOf('batchId');
+  if (!row || String(sh.getRange(row, idCol).getValue()) !== String(batchId)) {
+    var last = sh.getLastRow();
+    var ids = last > 1 ? sh.getRange(2, idCol, last - 1, 1).getValues() : [];
+    row = 0;
+    for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(batchId)) { row = i + 2; break; }
+    if (!row) return false;
+  }
+  Object.keys(patch).forEach(function (k) {
+    var c = colOf(k);
+    if (c > 0) sh.getRange(row, c).setValue(db_encode(patch[k], SCHEMA[AQ_SHEET][k]));
+  });
+  delete _DB_CACHE[AQ_SHEET];
+  return true;
+}
+
+function aq_parse(r) {
+  var raw = String(r.payload || '').trim();
+  if (!raw) throw new AppError('validation', 'payload vazio');
+  if (raw.length > AQ_MAX_PAYLOAD) throw new AppError('validation', 'payload acima de ' + AQ_MAX_PAYLOAD + ' caracteres: divida em mais lotes');
+  var data;
+  try { data = JSON.parse(raw); } catch (e) { throw new AppError('validation', 'JSON inválido: ' + String(e.message || e).slice(0, 120)); }
+  var items = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+  if (!items) throw new AppError('validation', 'payload deve ser {"items":[...]} ou uma lista');
+  if (!items.length) throw new AppError('validation', 'lote sem itens');
+  if (items.length > AQ_MAX_ITEMS) throw new AppError('validation', 'máximo de ' + AQ_MAX_ITEMS + ' itens por lote');
+  items.forEach(function (it, i) {
+    if (!it || typeof it !== 'object' || Array.isArray(it)) throw new AppError('validation', 'item ' + (i + 1) + ' não é um objeto');
+  });
+  return { items: items, finalize: !!(data && !Array.isArray(data) && data.finalize) };
+}
+
+function aq_isPendingLike(r, now) {
+  var st = String(r.status || '').toLowerCase().trim();
+  if (st === 'pending' || st === '') return !!String(r.payload || '').trim();
+  if (st === 'processing') return !r.processedAt || (now - new Date(r.processedAt)) > AQ_STALE_MINUTES * 60000;
+  return false;
+}
+
+function aq_sortKey(r) { return String(r.createdAt || '') + '|' + String(r._r).padStart(7, '0'); }
+
+/**
+ * Processa a fila. Retorna estatísticas. opts: { budgetMs, source }.
+ * Seguro para chamar a qualquer momento: se outra execução estiver ativa, retorna {busy:true}.
+ */
+function aq_process(opts) {
+  opts = opts || {};
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { busy: true, message: 'Outra execução está em andamento. Tente em instantes.' };
+  var started = Date.now();
+  var out = { batches: 0, completed: 0, errors: 0, duplicates: 0, items: 0, created: 0, updated: 0, unchanged: 0, rejected: 0, report: false, remaining: 0 };
+  try {
+    db_reset();
+    db_ensureSheet(AQ_SHEET);
+    var props = PropertiesService.getScriptProperties();
+    props.setProperty('AQ_LAST_TICK', nowIso());
+    var now = new Date();
+    var rows = aq_rows();
+    var doneIds = {};
+    rows.forEach(function (r) { if (String(r.status).toLowerCase() === 'completed' && r.batchId) doneIds[r.batchId] = r; });
+    var queue = rows.filter(function (r) { return aq_isPendingLike(r, now); }).sort(function (a, b) { return aq_sortKey(a).localeCompare(aq_sortKey(b)); });
+    var seenInRun = {};
+    var finalizeAfter = null;
+    for (var i = 0; i < queue.length; i++) {
+      if (Date.now() - started > (opts.budgetMs || AQ_TIME_BUDGET_MS)) { out.remaining = queue.length - i; break; }
+      var r = queue[i];
+      var batchId = String(r.batchId || '').trim();
+      if (!batchId) {
+        batchId = 'auto-' + Utilities.formatDate(new Date(), tz(), 'yyyyMMdd-HHmmss') + '-' + r._r;
+        db_table(AQ_SHEET).sheet.getRange(r._r, db_table(AQ_SHEET).headers.indexOf('batchId') + 1).setValue(batchId);
+      }
+      // Lote repetido (mesmo batchId já concluído ou repetido nesta rodada): não reprocessa.
+      if ((doneIds[batchId] && doneIds[batchId]._r !== r._r) || seenInRun[batchId]) {
+        aq_patch(batchId, r._r, { status: 'completed', processedAt: nowIso(), result: JSON.stringify({ duplicateOf: batchId, note: 'batchId já processado; ignorado' }) });
+        out.duplicates++;
+        continue;
+      }
+      seenInRun[batchId] = true;
+      var createdAt = r.createdAt && !isNaN(new Date(r.createdAt)) ? new Date(r.createdAt).toISOString() : '';
+      if (!createdAt) { createdAt = nowIso(); aq_patch(batchId, r._r, { createdAt: createdAt }); }
+      var attempt = String(r.status).toLowerCase() === 'processing' ? ' (retomado após interrupção)' : '';
+      aq_patch(batchId, r._r, { status: 'processing', processedAt: nowIso(), notes: String(r.notes || '').replace(/\s*\[radar:[^\]]*\]$/, '') + ' [radar: processando' + attempt + ']' });
+      out.batches++;
+      try {
+        var parsed = aq_parse(r);
+        // checkedAt determinístico: o do item ou o createdAt do lote (garante idempotência no reprocessamento).
+        var stats = ing_batchCore(parsed.items, 'automacao', null, { label: batchId, defaults: { checkedAt: createdAt } });
+        var finalize = parsed.finalize || r.finalize === true;
+        var result = { received: stats.received, created: stats.created, updated: stats.updated, unchanged: stats.unchanged,
+          duplicate: stats.duplicate, rejected: stats.rejected, rejections: stats.rejections.slice(0, 60), runId: stats.runId, finalize: finalize };
+        aq_patch(batchId, r._r, { status: 'completed', processedAt: nowIso(), result: JSON.stringify(result).slice(0, 45000),
+          notes: String(r.notes || '').replace(/\s*\[radar:[^\]]*\]$/, '') + ' [radar: ok]' });
+        out.completed++; out.items += stats.received; out.created += stats.created; out.updated += stats.updated;
+        out.unchanged += stats.unchanged + stats.duplicate; out.rejected += stats.rejected;
+        if (finalize) finalizeAfter = createdAt;
+      } catch (e) {
+        aq_patch(batchId, r._r, { status: 'error', processedAt: nowIso(), result: JSON.stringify({ error: String(e && e.message || e).slice(0, 500) }),
+          notes: String(r.notes || '').replace(/\s*\[radar:[^\]]*\]$/, '') + ' [radar: erro]' });
+        out.errors++;
+        logAction(null, 'auto_queue_error', batchId + ': ' + (e && e.message || e));
+      }
+    }
+    // Relatório: só quando não restar lote anterior (ou igual) ao lote finalizador ainda pendente.
+    if (finalizeAfter) {
+      var stillBefore = aq_rows().some(function (x) { return aq_isPendingLike(x, new Date(0 + Date.now())) && String(x.createdAt || '') <= finalizeAfter; });
+      if (!stillBefore) {
+        rep_buildAndStoreUnlocked();
+        out.report = true;
+      } else props.setProperty('AQ_FINALIZE_PENDING', finalizeAfter);
+    } else if (props.getProperty('AQ_FINALIZE_PENDING')) {
+      var f = props.getProperty('AQ_FINALIZE_PENDING');
+      if (!aq_rows().some(function (x) { return aq_isPendingLike(x, new Date()) && String(x.createdAt || '') <= f; })) {
+        rep_buildAndStoreUnlocked(); out.report = true; props.deleteProperty('AQ_FINALIZE_PENDING');
+      }
+    }
+    props.setProperty('AQ_LAST_RESULT', JSON.stringify(Object.assign({ at: nowIso(), source: opts.source || 'gatilho' }, out)));
+    if (out.batches) logAction(null, 'auto_queue', out);
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Handler do gatilho de 5 minutos. */
+function aq_processTrigger() {
+  if (cfg('autoQueueEnabled') === 'false') return { disabled: true };
+  return aq_process({ source: 'gatilho' });
+}
+
+/** Instala (uma única vez) o gatilho de 5 minutos. Idempotente: remove duplicados. */
+function aq_installTrigger() {
+  var found = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'aq_processTrigger'; });
+  for (var i = 1; i < found.length; i++) ScriptApp.deleteTrigger(found[i]);
+  if (!found.length) ScriptApp.newTrigger('aq_processTrigger').timeBased().everyMinutes(5).create();
+  return { everyMinutes: 5, installed: true };
+}
+
+/** Reabre lotes com erro (ou os informados) para nova tentativa. */
+function aq_retry(batchIds) {
+  return withLock(function () {
+    db_reset();
+    var set = null;
+    if (batchIds && batchIds.length) { set = {}; batchIds.forEach(function (b) { set[b] = 1; }); }
+    var n = 0;
+    aq_rows().forEach(function (r) {
+      if (String(r.status).toLowerCase() !== 'error' || (set && !set[r.batchId])) return;
+      aq_patch(r.batchId, r._r, { status: 'pending', notes: String(r.notes || '').replace(/\s*\[radar:[^\]]*\]$/, '') + ' [radar: reenviado para nova tentativa]' });
+      n++;
+    });
+    return { reopened: n };
+  });
+}
+
+function aq_parseResult(r) { try { return JSON.parse(r.result || '{}'); } catch (e) { return {}; } }
+
+/** Painel Admin → Automação. */
+function aq_status() {
+  db_reset();
+  db_ensureSheet(AQ_SHEET);
+  var rows = aq_rows();
+  var now = new Date();
+  var props = PropertiesService.getScriptProperties();
+  var lastTick = props.getProperty('AQ_LAST_TICK') || '';
+  var trigger = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'aq_processTrigger'; });
+  var counts = { pending: 0, processing: 0, completed: 0, error: 0 };
+  var totals = { created: 0, updated: 0, rejected: 0, unchanged: 0 };
+  var reasons = {};
+  var weekAgo = new Date(now - 7 * 86400000).toISOString();
+  rows.forEach(function (r) {
+    var st = String(r.status || 'pending').toLowerCase();
+    if (aq_isPendingLike(r, now) && st !== 'processing') counts.pending++;
+    else if (counts[st] !== undefined) counts[st]++;
+    if (st === 'completed' && String(r.processedAt) >= weekAgo) {
+      var res = aq_parseResult(r);
+      totals.created += res.created || 0; totals.updated += res.updated || 0; totals.rejected += res.rejected || 0;
+      totals.unchanged += (res.unchanged || 0) + (res.duplicate || 0);
+      (res.rejections || []).forEach(function (x) { var k = String(x.reason || '').replace(/".*"/, '"…"').slice(0, 120); reasons[k] = (reasons[k] || 0) + 1; });
+    }
+  });
+  var lastReceived = rows.reduce(function (m, r) { return String(r.createdAt) > m ? String(r.createdAt) : m; }, '');
+  var lastProcessed = rows.reduce(function (m, r) { return String(r.processedAt) > m ? String(r.processedAt) : m; }, '');
+  var recentErrors = rows.filter(function (r) { return String(r.status).toLowerCase() === 'error'; });
+  var tickAgeMin = lastTick ? (now - new Date(lastTick)) / 60000 : Infinity;
+  var health = !trigger ? 'off' : (!lastTick ? 'waiting' : (tickAgeMin > 15 ? 'stale' : (recentErrors.length ? 'warn' : 'ok')));
+  return {
+    health: health, triggerInstalled: trigger, enabled: cfg('autoQueueEnabled') !== 'false',
+    lastTick: lastTick, nextRun: lastTick ? new Date(new Date(lastTick).getTime() + 5 * 60000).toISOString() : '',
+    lastReceived: lastReceived, lastProcessed: lastProcessed, counts: counts, totals7d: totals,
+    reasons: Object.keys(reasons).map(function (k) { return { reason: k, count: reasons[k] }; }).sort(function (a, b) { return b.count - a.count; }).slice(0, 20),
+    lastResult: (function () { try { return JSON.parse(props.getProperty('AQ_LAST_RESULT') || 'null'); } catch (e) { return null; } })(),
+    batches: rows.slice().sort(function (a, b) { return aq_sortKey(b).localeCompare(aq_sortKey(a)); }).slice(0, 30).map(function (r) {
+      var res = aq_parseResult(r);
+      return { batchId: r.batchId, createdAt: r.createdAt, status: r.status || 'pending', processedAt: r.processedAt, finalize: r.finalize,
+        items: res.received || null, created: res.created || 0, updated: res.updated || 0, rejected: res.rejected || 0, error: res.error || '',
+        rejections: (res.rejections || []).slice(0, 10) };
+    })
+  };
+}
+
+
+/* ======================= Refresh.gs ======================= */
+
+/**
+ * Pedidos de atualização feitos pelos usuários ("Atualizar meus produtos", 1x por dia).
  * - Produtos do Mercado Livre: atualizados na hora pela API oficial.
  * - Demais lojas: entram na fila, processada pelas rodadas do GPT (queue.export → ingest).
  */
 
-function q_nextRunHour() {
+function rq_nextRunHour() {
   var hours = String(cfg('queueHours')).split(',').map(function (h) { return parseInt(h, 10); })
     .filter(function (h) { return h >= 0 && h <= 23; }).sort(function (a, b) { return a - b; });
   if (!hours.length) return null;
@@ -1507,37 +1768,37 @@ function q_nextRunHour() {
   return hours[0];
 }
 
-function q_userProductIds(userId) {
+function rq_userProductIds(userId) {
   var ids = {};
   db_filter('Favoritos', function (f) { return f.userId === userId; }).forEach(function (f) { ids[f.productId] = 1; });
   db_filter('Alertas', function (a) { return a.userId === userId && a.active; }).forEach(function (a) { ids[a.productId] = 1; });
   return Object.keys(ids).filter(function (id) { var p = db_byId('Produtos', id); return p && cat_visibleStatus(p); });
 }
 
-function q_lastRequest(userId) {
-  return db_all('Fila').filter(function (r) { return r.userId === userId; })
+function rq_lastRequest(userId) {
+  return db_all('PedidosAtualizacao').filter(function (r) { return r.userId === userId; })
     .sort(function (a, b) { return String(b.requestedAt).localeCompare(String(a.requestedAt)); })[0] || null;
 }
 
-function q_pendingSet() {
+function rq_pendingSet() {
   var s = {};
-  db_filter('Fila', function (r) { return r.status === 'pending'; }).forEach(function (r) { s[r.productId] = 1; });
+  db_filter('PedidosAtualizacao', function (r) { return r.status === 'pending'; }).forEach(function (r) { s[r.productId] = 1; });
   return s;
 }
 
-function q_status(ctx) {
-  var last = q_lastRequest(ctx.user.id);
-  var mine = db_filter('Fila', function (r) { return r.userId === ctx.user.id && r.status === 'pending'; }).length;
+function rq_status(ctx) {
+  var last = rq_lastRequest(ctx.user.id);
+  var mine = db_filter('PedidosAtualizacao', function (r) { return r.userId === ctx.user.id && r.status === 'pending'; }).length;
   var usedToday = !!(last && dayKey(last.requestedAt) === todayKey());
   return { usedToday: usedToday, lastRequestAt: last ? last.requestedAt : '', pending: mine,
-    products: q_userProductIds(ctx.user.id).length, nextRunHour: q_nextRunHour() };
+    products: rq_userProductIds(ctx.user.id).length, nextRunHour: rq_nextRunHour() };
 }
 
-function q_request(ctx) {
+function rq_request(ctx) {
   var uid = ctx.user.id;
-  var st = q_status(ctx);
+  var st = rq_status(ctx);
   if (st.usedToday && ctx.user.role !== 'admin') throw new AppError('rate_limited', 'Você já pediu atualização hoje. Tente amanhã.', 429);
-  var ids = q_userProductIds(uid);
+  var ids = rq_userProductIds(uid);
   if (!ids.length) throw new AppError('validation', 'Favorite produtos ou crie alertas de preço para atualizar.');
   var ml = [], others = [];
   ids.forEach(function (id) { var p = db_byId('Produtos', id); (int_isMercadoLivre(p) ? ml : others).push(id); });
@@ -1549,23 +1810,23 @@ function q_request(ctx) {
   var queued = 0;
   withLock(function () {
     db_reset();
-    var pending = q_pendingSet();
+    var pending = rq_pendingSet();
     var rows = others.filter(function (id) { return !pending[id]; }).map(function (id) {
       return { id: db_newId('f'), productId: id, userId: uid, username: ctx.user.username, requestedAt: nowIso(), status: 'pending' };
     });
     // registra o pedido do dia mesmo se tudo já estava na fila (controla o limite diário)
     if (!rows.length) rows.push({ id: db_newId('f'), productId: '', userId: uid, username: ctx.user.username, requestedAt: nowIso(), status: 'done', doneAt: nowIso() });
-    db_insertMany('Fila', rows);
+    db_insertMany('PedidosAtualizacao', rows);
     queued = rows.filter(function (r) { return r.productId; }).length;
   });
   logAction(ctx.user, 'refresh_request', { total: ids.length, mercadoLivre: ml.length, queued: queued });
   return { total: ids.length, updatedNow: (now.updated || 0) + (now.unchanged || 0), queued: queued,
-    alreadyQueued: others.length - queued, nextRunHour: q_nextRunHour() };
+    alreadyQueued: others.length - queued, nextRunHour: rq_nextRunHour() };
 }
 
 /** Para a automação: produtos pendentes na fila (sem dados de usuários). */
-function q_export() {
-  var pending = q_pendingSet();
+function rq_export() {
+  var pending = rq_pendingSet();
   return db_filter('Produtos', function (p) { return pending[p.id] && cat_visibleStatus(p); }).map(function (p) {
     return { productId: p.id, name: p.name, brand: p.brand, model: p.model, category: p.category, store: p.store, url: p.url,
       currency: p.currency, lastPrice: p.price, lastPriceBRL: p.priceBRL, available: p.available, lastCheckedAt: p.lastCheckedAt };
@@ -1573,12 +1834,12 @@ function q_export() {
 }
 
 /** Marca como concluídos os pedidos dos produtos recém-atualizados. */
-function q_markDone(productIds) {
+function rq_markDone(productIds) {
   if (!productIds || !productIds.length) return;
   var set = {};
   productIds.forEach(function (id) { set[id] = 1; });
-  db_filter('Fila', function (r) { return r.status === 'pending' && set[r.productId]; })
-    .forEach(function (r) { db_update('Fila', r, { status: 'done', doneAt: nowIso() }); });
+  db_filter('PedidosAtualizacao', function (r) { return r.status === 'pending' && set[r.productId]; })
+    .forEach(function (r) { db_update('PedidosAtualizacao', r, { status: 'done', doneAt: nowIso() }); });
 }
 
 
@@ -1685,7 +1946,14 @@ function rep_text(r) {
 /** Executado pelo gatilho diário (ou pela automação com finalize=true). */
 function rep_dailyJob() {
   db_reset();
-  return withLock(function () {
+  return withLock(rep_dailyJobCore);
+}
+
+/** Usado pela fila de automação, que já segura o bloqueio. */
+function rep_buildAndStoreUnlocked() { return rep_dailyJobCore(); }
+
+function rep_dailyJobCore() {
+  return (function () {
     var content = rep_build();
     var sent = 0;
     var emailOn = cfg('reportEmailEnabled') === 'true';
@@ -1701,7 +1969,7 @@ function rep_dailyJob() {
     var row = db_insert('Relatorios', { id: db_newId('rep'), date: todayKey(), createdAt: nowIso(), content: content, recipients: sent });
     logAction(null, 'daily_report', { recipients: sent, best: content.best.length });
     return { id: row.id, recipients: sent, content: content };
-  });
+  })();
 }
 
 function rep_latestForUser(ctx) {
@@ -1855,13 +2123,22 @@ function setup() {
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('INGEST_KEY')) { props.setProperty('INGEST_KEY', sec_token()); report.ingestKey = 'Gerada automaticamente (veja em Admin → Alertas e config.)'; }
   report.migration = setup_migrateLegacy();
-  try { report.trigger = rep_installTrigger(); int_installTrigger(); } catch (e) { report.trigger = 'Não instalado: ' + e; }
+  try { report.trigger = rep_installTrigger(); int_installTrigger(); report.queueTrigger = aq_installTrigger(); } catch (e) { report.trigger = 'Não instalado: ' + e; }
   Logger.log(JSON.stringify(report, null, 2));
   return report;
 }
 
 /** Cria/atualiza abas. Abas homônimas com estrutura antiga são renomeadas para "<nome> (legado)" — nada é apagado. */
-function setup_ensureSchema() {
+function setup_ensureSchema(onlyIfOutdated) {
+  return withLock(function () {
+    // Outra execução pode ter atualizado o esquema enquanto esperávamos o bloqueio.
+    if (onlyIfOutdated && PropertiesService.getScriptProperties().getProperty('SCHEMA_VERSION') === APP.VERSION) return { renamed: [] };
+    return setup_ensureSchemaUnlocked();
+  });
+}
+
+function setup_ensureSchemaUnlocked() {
+  db_reset();
   var ss = db_ss(), renamed = [];
   Object.keys(SCHEMA).forEach(function (name) {
     var sh = ss.getSheetByName(name);
@@ -2066,4 +2343,81 @@ function setup_migrateLegacyPrefs(sheetName, values, hn) {
     prefs_patch(u.id, { ignoredProducts: p.ignoredProducts, hiddenCategories: p.hiddenCategories });
   });
   return { sheet: sheetName, ignoredProducts: ids.length, hiddenCategories: hideCats.length, note: 'Aplicado aos administradores' };
+}
+
+
+/* ======================= Stores.gs ======================= */
+
+/**
+ * Lojas: lista para todos os usuários e sugestões de novas lojas (aprovadas por curador/admin).
+ * Lojas ativas entram automaticamente nas pesquisas diárias do ChatGPT (aba Lojas).
+ */
+
+function st_domain(url) {
+  var m = String(url || '').toLowerCase().match(/^https?:\/\/(?:www\.)?([^\/:?#]+)/);
+  return m ? m[1] : '';
+}
+
+function st_list(ctx) {
+  var counts = {};
+  db_filter('Produtos', cat_visibleStatus).forEach(function (p) { counts[p.store] = (counts[p.store] || 0) + 1; });
+  return {
+    stores: db_filter('Lojas', function (l) { return l.active; }).map(function (l) {
+      return { id: l.id, name: l.name, url: l.url, country: l.country, currency: l.currency, notes: l.notes, products: counts[l.name] || 0,
+        official: l.adapter === 'mercadolivre' };
+    }).sort(function (a, b) { return b.products - a.products || a.name.localeCompare(b.name, 'pt'); }),
+    mine: db_filter('SugestoesLojas', function (s) { return s.userId === ctx.user.id; })
+      .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }).map(st_public)
+  };
+}
+
+function st_public(s) {
+  return { id: s.id, username: s.username, name: s.name, url: s.url, country: s.country, currency: s.currency, notes: s.notes,
+    status: s.status, createdAt: s.createdAt, reviewedBy: s.reviewedBy, reviewedAt: s.reviewedAt, reviewNote: s.reviewNote };
+}
+
+function st_suggest(ctx, data) {
+  sec_throttle('store:' + ctx.user.id, 20, 86400);
+  var name = sec_str(data.name, 80, true, 'Nome da loja');
+  var url = sec_url(data.url, true, 'Site da loja');
+  var dom = st_domain(url), n = norm(name);
+  var exists = db_find('Lojas', function (l) { return norm(l.name) === n || (dom && st_domain(l.url) === dom); });
+  if (exists) throw new AppError('conflict', 'Essa loja já está cadastrada: ' + exists.name + '.');
+  var pending = db_find('SugestoesLojas', function (s) { return s.status === 'pending' && (norm(s.name) === n || st_domain(s.url) === dom); });
+  if (pending) throw new AppError('conflict', 'Essa loja já foi sugerida e aguarda análise.');
+  db_insert('SugestoesLojas', { id: db_newId('sl'), userId: ctx.user.id, username: ctx.user.username, name: name, url: url,
+    country: sec_str(data.country, 2).toUpperCase(), currency: (sec_str(data.currency, 3) || 'BRL').toUpperCase(),
+    notes: sec_str(data.notes, 500), status: 'pending', createdAt: nowIso() });
+  logAction(ctx.user, 'store_suggest', name);
+  return { message: 'Sugestão enviada. Assim que aprovada, a loja entra nas pesquisas diárias.' };
+}
+
+function st_suggestions(ctx, data) {
+  auth_requireRole(ctx, 'curator');
+  var stt = data && data.status;
+  return db_filter('SugestoesLojas', function (s) { return !stt || s.status === stt; })
+    .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }).map(st_public);
+}
+
+function st_review(ctx, data) {
+  auth_requireRole(ctx, 'curator');
+  return withLock(function () {
+    db_reset();
+    var s = db_byId('SugestoesLojas', data.id);
+    if (!s || s.status !== 'pending') throw new AppError('not_found', 'Sugestão não encontrada ou já analisada.', 404);
+    var patch = { status: data.approve ? 'approved' : 'rejected', reviewedBy: ctx.user.username, reviewedAt: nowIso(), reviewNote: sec_str(data.note, 500) };
+    if (data.approve) {
+      var name = sec_str(data.name || s.name, 80, true, 'Nome');
+      var dup = db_find('Lojas', function (l) { return norm(l.name) === norm(name); });
+      if (dup) { patch.storeId = dup.id; if (!dup.active) db_update('Lojas', dup, { active: true }); }
+      else {
+        var l = db_insert('Lojas', { id: db_newId('l'), name: name, country: s.country, currency: s.currency || 'BRL', url: s.url,
+          adapter: 'manual', active: true, notes: [s.notes, 'Sugerida por @' + s.username].filter(Boolean).join(' — ') });
+        patch.storeId = l.id;
+      }
+    }
+    db_update('SugestoesLojas', s, patch);
+    logAction(ctx.user, data.approve ? 'store_approve' : 'store_reject', s.name);
+    return st_public(s);
+  });
 }

@@ -284,7 +284,7 @@ function adm_runs(ctx) {
 }
 
 var ADM_CONFIG_KEYS = ['siteUrl', 'sessionHours', 'pbkdf2Iterations', 'priorityDiscountPct', 'reportHour', 'reportEmailEnabled',
-  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'blockedTerms', 'fxFallbackApi'];
+  'allowSelfServiceReset', 'dailyDiscoveryTarget', 'queueHours', 'autoQueueEnabled', 'blockedTerms', 'fxFallbackApi'];
 
 function adm_configGet(ctx) {
   auth_requireRole(ctx, 'admin');

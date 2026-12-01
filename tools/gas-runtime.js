@@ -66,6 +66,7 @@ function createRuntime(opts = {}) {
   const triggers = [];
   const fetchMock = opts.fetch || ((url) => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({ rates: { BRL: 5.5 }, time_last_update_utc: new Date().toUTCString() }) }));
   let clockOffset = 0;
+  const lockState = { held: false };
   const RealDate = Date;
   class FakeDate extends RealDate {
     constructor(...a) { if (a.length === 0) super(RealDate.now() + clockOffset); else super(...a); }
@@ -84,7 +85,11 @@ function createRuntime(opts = {}) {
       put: (k, v, s = 600) => { cache[k] = { v: String(v), exp: FakeDate.now() + s * 1000 }; },
       remove: (k) => { delete cache[k]; }
     }) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({
+      waitLock() { if (lockState.held && !opts.reentrantLock) throw new Error('Lock timeout (já ocupado)'); lockState.held = true; },
+      tryLock() { if (lockState.held) return false; lockState.held = true; return true; },
+      releaseLock() { lockState.held = false; },
+      hasLock() { return lockState.held; } }) },
     Session: { getScriptTimeZone: () => 'America/Sao_Paulo' },
     Logger: { log: () => {} },
     MailApp: { sendEmail: (to, subject, body) => mails.push({ to, subject, body }) },
@@ -92,7 +97,7 @@ function createRuntime(opts = {}) {
     ScriptApp: {
       getProjectTriggers: () => triggers.slice(),
       deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
-      newTrigger: (fn) => { const t = { fn, getHandlerFunction: () => fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: (h) => { t.hour = h; return b; }, create: () => { triggers.push(t); return t; } }; return b; }
+      newTrigger: (fn) => { const t = { fn, getHandlerFunction: () => fn }; const b = { timeBased: () => b, everyDays: () => b, atHour: (h) => { t.hour = h; return b; }, everyMinutes: (m) => { t.minutes = m; return b; }, create: () => { triggers.push(t); return t; } }; return b; }
     },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ content: s, setMimeType() { return this; }, getContent() { return s; } }) },
     Utilities: {
@@ -124,6 +129,7 @@ function createRuntime(opts = {}) {
       return JSON.parse(out.getContent());
     },
     clearCache() { cache = {}; },
+    lockState,
     advance(ms) { clockOffset += ms; },
     sheet(name) { return ss.getSheetByName(name); }
   };

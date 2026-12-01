@@ -81,7 +81,21 @@ Gatilhos do Apps Script: 9h API oficial do Mercado Livre · 10h relatório conso
 3. **Settings → Pages → Build and deployment:** *Deploy from a branch*, branch `main`, pasta **`/docs`**.
 4. Acesse `https://SEU-USUARIO.github.io/gahlocha-radar/`, entre com o admin, troque a senha e, em **Admin → Alertas e config.**, ajuste o **Link permanente do Radar**.
 
-### 2.3 Automação diária
+### 2.3 Automação diária (ChatGPT → aba Fila_Automacao)
+
+O ChatGPT, pelo conector do Google Drive, **acrescenta lotes** na aba `Fila_Automacao`. Um gatilho do Apps Script processa a fila **a cada 5 minutos** (`aq_processTrigger`, instalado pelo `setup()`), reaproveitando a mesma ingestão: validação de escopo, deduplicação, conversão de moeda e histórico.
+
+- Contrato: `automation/queue-schema.json`. Instruções para o ChatGPT: `automation/gpt-instrucoes.md`.
+- Status por lote: `pending → processing → completed | error`, com resultado e motivos de rejeição na coluna `result`.
+- Idempotência: um batchId repetido é ignorado; reprocessar não duplica observações (a data da observação é determinística).
+- Recuperação: um lote em `processing` há mais de 15 minutos é retomado automaticamente.
+- Concorrência: `tryLock` garante uma única execução por vez; as escritas na fila tocam só as colunas do Radar.
+- `finalize` = TRUE no último lote gera o relatório depois que todos os lotes anteriores terminarem.
+- Painel: **Admin → Automação** (saúde da integração, pendentes, erros, totais, motivos, "Processar agora", "Reprocessar lotes com erro").
+
+> Privacidade: o conector do ChatGPT enxerga a planilha inteira, porque o Google não restringe acesso por aba. As senhas estão em PBKDF2 e os tokens de sessão só como hash, então nada ali permite entrar no Radar diretamente. Mesmo assim, as instruções proíbem ler as abas de usuários, e uma senha forte é essencial.
+
+#### Alternativa: GPT com Action
 
 Veja `automation/prompt-automacao-diaria.md`. Dois modos:
 - **GPT com Action** (`automation/openapi.yaml`): a tarefa das 9h chama `catalog.export`, pesquisa e envia `ingest` com `finalize: true` (gera o relatório na hora).
@@ -116,12 +130,16 @@ O gatilho das 10h (configurável) gera o relatório consolidado, marca os alerta
 | Editar, arquivar produtos, lançar preço conferido | Admin → Produtos |
 | Categorias, marcas e lojas | Admin → Categorias / Marcas / Lojas |
 | Corrigir duplicidades (sem perder histórico) | Admin → Duplicidades |
+| Acompanhar a automação, processar ou reprocessar lotes | Admin → Automação |
+| Aprovar lojas sugeridas pelos usuários | Admin → Lojas sugeridas |
 | Ver execuções e rejeições da automação | Admin → Pesquisas |
 | Auditoria | Admin → Logs |
 | Relatório, prioridade de desconto, sessão, termos bloqueados | Admin → Alertas e config. |
 | Backup e importação | Admin → Importar/Exportar (CSV/JSON, sem hashes) |
 
-Papéis: **Usuário** (catálogo, favoritos, alertas, solicitações) · **Curador** (+ solicitações, produtos, duplicidades, pesquisas) · **Administrador** (tudo).
+Usuários também podem **sugerir lojas** (menu Lojas) e pedir **"Atualizar meus produtos"** uma vez por dia (Mercado Livre na hora; demais lojas nas rodadas do ChatGPT).
+
+Papéis: **Usuário** (catálogo, favoritos, alertas, solicitações, sugestões de lojas) · **Curador** (+ solicitações, produtos, duplicidades, pesquisas) · **Administrador** (tudo).
 
 ---
 
@@ -129,7 +147,7 @@ Papéis: **Usuário** (catálogo, favoritos, alertas, solicitações) · **Curad
 
 ```bash
 npm run dev          # http://localhost:8080 com dados de DEMONSTRAÇÃO (apenas local)
-npm test             # 24 testes: backend no emulador do Apps Script + funções do frontend
+npm test             # 35 testes: backend no emulador do Apps Script + funções do frontend
 npm run e2e          # interface no Chrome (celular e desktop); requer `npm run dev` rodando
                      # ex.: python3 tests/e2e.py --chrome /usr/bin/google-chrome
 ```
@@ -140,7 +158,7 @@ Cobertura dos testes: login/logout, expiração de sessão, bloqueio por tentati
 
 ## 6. Manutenção
 
-- **Atualizar o backend:** cole os arquivos (ou `clasp push`) e, em **Implantar → Gerenciar implantações**, edite a implantação existente → *Nova versão*. A URL continua a mesma. Ao mudar `APP.VERSION`, as novas colunas são criadas automaticamente na primeira chamada.
+- **Atualizar o backend em produção (mantendo a URL):** `npm run build` gera `backend/dist/Radar.gs`. Cole esse arquivo no `Código.gs` do Apps Script, salve, execute `setup()` uma vez (ele instala ou atualiza os gatilhos sem duplicar) e, em **Implantar → Gerenciar implantações → editar → Nova versão**, publique. Ou: cole os arquivos (ou `clasp push`) e, em **Implantar → Gerenciar implantações**, edite a implantação existente → *Nova versão*. A URL continua a mesma. Ao mudar `APP.VERSION`, as novas colunas são criadas automaticamente na primeira chamada.
 - **Atualizar o frontend:** faça commit em `docs/`; o Pages publica em ~1 minuto.
 - **Login lento?** Reduza `pbkdf2Iterations` (mínimo 5.000) em Admin → Alertas e config.
 - **Crescimento:** o Sheets aguenta dezenas de milhares de produtos com histórico em intervalos. Se precisar de mais, a camada `Db.gs` isola o acesso e pode ser trocada (ex.: Firestore/Supabase) sem mudar o frontend.

@@ -101,7 +101,7 @@ function cat_userContext(user) {
   db_filter('Favoritos', function (f) { return f.userId === user.id; }).forEach(function (f) { favSet[f.productId] = true; });
   var alertMap = {};
   db_filter('Alertas', function (a) { return a.userId === user.id && a.active; }).forEach(function (a) { alertMap[a.productId] = a; });
-  return { prefs: prefs, favSet: favSet, alertMap: alertMap, pending: q_pendingSet() };
+  return { prefs: prefs, favSet: favSet, alertMap: alertMap, pending: rq_pendingSet() };
 }
 
 function cat_userProducts(user) {

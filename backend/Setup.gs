@@ -13,13 +13,22 @@ function setup() {
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('INGEST_KEY')) { props.setProperty('INGEST_KEY', sec_token()); report.ingestKey = 'Gerada automaticamente (veja em Admin → Alertas e config.)'; }
   report.migration = setup_migrateLegacy();
-  try { report.trigger = rep_installTrigger(); int_installTrigger(); } catch (e) { report.trigger = 'Não instalado: ' + e; }
+  try { report.trigger = rep_installTrigger(); int_installTrigger(); report.queueTrigger = aq_installTrigger(); } catch (e) { report.trigger = 'Não instalado: ' + e; }
   Logger.log(JSON.stringify(report, null, 2));
   return report;
 }
 
 /** Cria/atualiza abas. Abas homônimas com estrutura antiga são renomeadas para "<nome> (legado)" — nada é apagado. */
-function setup_ensureSchema() {
+function setup_ensureSchema(onlyIfOutdated) {
+  return withLock(function () {
+    // Outra execução pode ter atualizado o esquema enquanto esperávamos o bloqueio.
+    if (onlyIfOutdated && PropertiesService.getScriptProperties().getProperty('SCHEMA_VERSION') === APP.VERSION) return { renamed: [] };
+    return setup_ensureSchemaUnlocked();
+  });
+}
+
+function setup_ensureSchemaUnlocked() {
+  db_reset();
   var ss = db_ss(), renamed = [];
   Object.keys(SCHEMA).forEach(function (name) {
     var sh = ss.getSheetByName(name);

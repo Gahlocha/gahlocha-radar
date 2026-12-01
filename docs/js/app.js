@@ -7,6 +7,7 @@ import { dashboardView } from './views/dashboard.js';
 import { catalogView } from './views/catalog.js';
 import { newProductView, prefsView, reportView, logout } from './views/user.js';
 import { adminView } from './views/admin.js';
+import { storesView } from './views/stores.js';
 
 const app = document.getElementById('app');
 
@@ -15,6 +16,7 @@ const ROUTES = {
   catalogo: { title: 'Catálogo', icon: 'grid', view: (el, o) => catalogView(el, o) },
   favoritos: { title: 'Favoritos', icon: 'heart', view: (el, o) => catalogView(el, Object.assign(o, { title: 'Favoritos', fixed: { favoritesOnly: true } })) },
   novo: { title: 'Novo produto', icon: 'plus', view: newProductView },
+  lojas: { title: 'Lojas', icon: 'store', view: storesView },
   relatorio: { title: 'Relatório', icon: 'report', view: reportView },
   preferencias: { title: 'Preferências', icon: 'user', view: prefsView },
   admin: { title: 'Admin', icon: 'shield', view: adminView, role: 'curator' }
@@ -32,16 +34,17 @@ function shell() {
   const side = h('aside', { class: 'sidebar' },
     h('a', { class: 'brand', href: '#/' }, logo(34), h('span', {}, 'Gahlocha ', h('b', {}, 'Radar'))),
     h('a', { class: 'btn btn-primary btn-new', href: '#/novo' }, icon('plus', 18), ' Novo produto'),
-    nav('side-nav', ['', 'catalogo', 'favoritos', 'relatorio', 'preferencias', 'admin']),
+    nav('side-nav', ['', 'catalogo', 'favoritos', 'lojas', 'relatorio', 'preferencias', 'admin']),
     h('div', { class: 'side-user' }, h('div', {}, h('strong', {}, state.user.name || state.user.username), h('div', { class: 'muted small' }, '@' + state.user.username)),
       h('button', { class: 'icon-btn', 'aria-label': 'Sair', title: 'Sair', onclick: logout }, icon('logout', 18))));
   const top = h('header', { class: 'topbar' }, h('a', { class: 'brand', href: '#/' }, logo(28), h('span', {}, 'Gahlocha ', h('b', {}, 'Radar'))),
     state.isRole('curator') ? h('a', { class: 'icon-btn', href: '#/admin', 'aria-label': 'Painel admin' }, icon('shield', 20)) : null,
-    h('a', { class: 'icon-btn', href: '#/relatorio', 'aria-label': 'Relatório do dia' }, icon('report', 20)));
+    h('a', { class: 'icon-btn', href: '#/relatorio', 'aria-label': 'Relatório do dia' }, icon('report', 20)),
+    h('a', { class: 'icon-btn', href: '#/preferencias', 'aria-label': 'Preferências' }, icon('user', 20)));
   const main = h('main', { class: 'content', id: 'main', tabindex: '-1' });
-  const bottom = nav('bottom-nav', ['', 'catalogo', 'novo', 'favoritos', 'preferencias']);
+  const bottom = nav('bottom-nav', ['', 'catalogo', 'novo', 'favoritos', 'lojas']);
   app.classList.add('with-shell');
-  clear(app, h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Pular para o conteúdo'), side, h('div', { class: 'page' }, top, main), bottom);
+  clear(app, h('div', { class: 'radar-sweep', 'aria-hidden': 'true' }), h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Pular para o conteúdo'), side, h('div', { class: 'page' }, top, main), bottom);
   return main;
 }
 

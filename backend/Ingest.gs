@@ -149,6 +149,12 @@ function ing_record(it, histIdx) {
   }
 
   var last = histIdx[p.id];
+  // Idempotência: observação igual ou mais antiga do que o já registrado não gera nada novo
+  // (reprocessar um lote interrompido não duplica histórico nem consultas).
+  if (last && String(it.checkedAt) <= String(last.lastSeenAt || last.checkedAt) && String(it.checkedAt) >= String(last.checkedAt)) {
+    return { result: 'duplicate', product: p };
+  }
+  if (last && String(it.checkedAt) < String(last.checkedAt)) return { result: 'duplicate', product: p };
   var samePrice = last && ((last.priceBRL === null && it.priceBRL === null) || (last.priceBRL !== null && it.priceBRL !== null && Math.abs(last.priceBRL - it.priceBRL) < 0.01));
   var sameAvail = last && !!last.available === !!it.available;
   var patch = { lastCheckedAt: now, updatedAt: nowIso(), status: p.status === 'watching' ? 'active' : p.status };
@@ -203,28 +209,33 @@ function ing_brandEnsure(brand) {
 
 /** Processa um lote. source: 'automacao' | 'importacao' | 'manual'. */
 function ing_batch(items, source, user) {
+  return withLock(function () { db_reset(); return ing_batchCore(items, source, user, {}); });
+}
+
+/** Processa um lote sem adquirir bloqueio (o chamador deve segurar o LockService). */
+function ing_batchCore(items, source, user, opts) {
+  opts = opts || {};
   if (!Array.isArray(items)) throw new AppError('validation', 'Envie "items" como lista.');
   if (items.length > 500) throw new AppError('validation', 'Máximo de 500 itens por lote.');
-  return withLock(function () {
-    db_reset();
-    var run = db_insert('Pesquisas', { id: db_newId('r'), startedAt: nowIso(), source: source, received: items.length, status: 'running' });
-    var stats = { received: items.length, created: 0, updated: 0, unchanged: 0, rejected: 0, rejections: [], createdIds: [] };
+  return (function () {
+    var run = db_insert('Pesquisas', { id: db_newId('r'), startedAt: nowIso(), source: opts.label ? source + ':' + opts.label : source, received: items.length, status: 'running' });
+    var stats = { received: items.length, created: 0, updated: 0, unchanged: 0, duplicate: 0, rejected: 0, rejections: [], createdIds: [] };
     var fxCache = {}, histIdx = ing_lastHistoryIndex(), touched = [];
     items.forEach(function (raw) {
-      var n = ing_normalize(Object.assign({ source: source }, raw || {}), fxCache);
+      var n = ing_normalize(Object.assign({ source: source }, opts.defaults || {}, raw || {}), fxCache);
       if (!n.ok) { stats.rejected++; stats.rejections.push({ name: n.name || '', reason: n.reason }); return; }
       var r = ing_record(n.item, histIdx);
       stats[r.result]++;
       touched.push(r.product.id);
       if (r.result === 'created') stats.createdIds.push(r.product.id);
     });
-    q_markDone(touched);
-    db_update('Pesquisas', run, { finishedAt: nowIso(), created: stats.created, updated: stats.updated, unchanged: stats.unchanged,
+    rq_markDone(touched);
+    db_update('Pesquisas', run, { finishedAt: nowIso(), created: stats.created, updated: stats.updated, unchanged: stats.unchanged + stats.duplicate,
       rejected: stats.rejected, status: 'ok', message: stats.rejections.slice(0, 20).map(function (r) { return r.name + ': ' + r.reason; }).join(' | ').slice(0, 2000) });
     logAction(user || null, 'ingest_' + source, { received: stats.received, created: stats.created, updated: stats.updated, rejected: stats.rejected });
     stats.runId = run.id;
     return stats;
-  });
+  })();
 }
 
 function ing_checkKey(key) {

@@ -6,7 +6,9 @@ import { parseCsv, toCsv } from '../csv.js';
 
 const TABS = [
   ['usuarios', 'Usuários', 'admin', usersTab],
+  ['automacao', 'Automação', 'admin', automationTab],
   ['solicitacoes', 'Solicitações', 'curator', requestsTab],
+  ['lojas-sugeridas', 'Lojas sugeridas', 'curator', storeSuggestionsTab],
   ['produtos', 'Produtos', 'curator', productsTab],
   ['categorias', 'Categorias', 'admin', (el) => entityTab(el, 'Categorias')],
   ['marcas', 'Marcas', 'admin', (el) => entityTab(el, 'Marcas')],
@@ -228,8 +230,9 @@ async function configTab(el) {
         { name: 'reportHour', label: 'Hora do relatório consolidado (0–23)', type: 'number', value: c.reportHour, hint: 'A pesquisa da automação é às 9h; o relatório roda depois.' },
         { name: 'reportEmailEnabled', label: 'Enviar relatório por e-mail (exige liberar o escopo de e-mail no Apps Script; desativado por segurança)', type: 'checkbox', value: c.reportEmailEnabled === 'true' },
         { name: 'dailyDiscoveryTarget', label: 'Meta de novos produtos/dia', type: 'number', value: c.dailyDiscoveryTarget },
-        { name: 'queueHours', label: 'Horários das rodadas da fila (GPT)', value: c.queueHours, hint: 'Separados por vírgula. Devem bater com as tarefas agendadas no ChatGPT.' }
-      ], { onSubmit: async (d) => { d.reportEmailEnabled = String(d.reportEmailEnabled); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
+        { name: 'queueHours', label: 'Horários das rodadas dos pedidos de atualização (GPT)', value: c.queueHours, hint: 'Separados por vírgula. Devem bater com as tarefas agendadas no ChatGPT.' },
+        { name: 'autoQueueEnabled', label: 'Processar a aba Fila_Automacao automaticamente (a cada 5 min)', type: 'checkbox', value: c.autoQueueEnabled !== 'false' }
+      ], { onSubmit: async (d) => { d.reportEmailEnabled = String(d.reportEmailEnabled); d.autoQueueEnabled = String(d.autoQueueEnabled); await api('admin.configSet', d); toast('Configurações salvas', 'ok'); } }),
       h('div', { class: 'form-actions' },
         h('button', { class: 'btn', onclick: async (e) => { e.target.disabled = true; try { const r = await api('admin.runReport'); out.hidden = false; out.textContent = r.text; toast(`Relatório gerado (${r.recipients} e-mails)`, 'ok'); } catch (x) { toast(x.message, 'error'); } e.target.disabled = false; } }, 'Gerar relatório agora'))),
       h('section', { class: 'panel' }, h('h2', {}, 'Segurança e escopo'), form([
@@ -292,4 +295,84 @@ function dataTab(el) {
             r.rejections.length ? h('ul', { class: 'small' }, r.rejections.slice(0, 30).map((x) => h('li', {}, `${x.name}: ${x.reason}`))) : null);
         } }, 'Importar')),
       res)));
+}
+
+/* ---------- Automação (aba Fila_Automacao) ---------- */
+async function automationTab(el) {
+  const st = await api('admin.autoStatus');
+  const HEALTH = {
+    ok: ['ok', 'Funcionando', 'O gatilho de 5 minutos está ativo e sem erros pendentes.'],
+    warn: ['warn', 'Funcionando com alertas', 'Há lotes com erro: veja abaixo e reprocesse após corrigir.'],
+    stale: ['bad', 'Parado', 'O gatilho não roda há mais de 15 minutos. Clique em "Processar agora" e, se continuar, execute setup() no Apps Script.'],
+    waiting: ['warn', 'Aguardando a primeira execução', 'O gatilho está instalado e roda a cada 5 minutos. Você pode clicar em "Processar agora".'],
+    off: ['bad', 'Gatilho não instalado', 'Execute setup() no Apps Script para instalar o gatilho de 5 minutos.']
+  }[st.health];
+  const kpi = (label, value, cls = '') => h('div', { class: 'kpi ' + cls }, h('strong', {}, String(value)), h('span', {}, label));
+  const busy = (btn, fn) => async () => { btn.disabled = true; btn.classList.add('loading'); try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { btn.disabled = false; btn.classList.remove('loading'); } };
+  const runBtn = h('button', { class: 'btn btn-primary' }, icon('refresh', 16), ' Processar agora');
+  runBtn.addEventListener('click', busy(runBtn, async () => {
+    const r = await api('admin.autoProcess');
+    if (r.busy) toast(r.message, 'info');
+    else toast(`${r.batches} lote(s): ${r.created} novos, ${r.updated} atualizados, ${r.rejected} rejeitados${r.errors ? `, ${r.errors} com erro` : ''}${r.report ? ' · relatório gerado' : ''}`, r.errors ? 'error' : 'ok');
+    automationTab(el);
+  }));
+  const retryBtn = h('button', { class: 'btn', disabled: !st.counts.error }, 'Reprocessar lotes com erro');
+  retryBtn.addEventListener('click', busy(retryBtn, async () => {
+    if (!(await confirmBox(`Reabrir ${st.counts.error} lote(s) com erro? Itens já registrados não serão duplicados.`))) return;
+    const r = await api('admin.autoRetry', {}); toast(`${r.reopened} lote(s) reabertos; serão processados na próxima rodada.`, 'ok'); automationTab(el);
+  }));
+  const STATUS_TXT = { pending: 'Pendente', processing: 'Processando', completed: 'Concluído', error: 'Erro' };
+  clear(el,
+    h('section', { class: `health health-${HEALTH[0]}` }, h('span', { class: 'pulse', 'aria-hidden': 'true' }),
+      h('div', { class: 'grow' }, h('strong', {}, HEALTH[1]), h('p', { class: 'small' }, HEALTH[2])),
+      h('div', { class: 'row-actions' }, runBtn, retryBtn)),
+    h('section', { class: 'kpis' },
+      kpi('Lotes pendentes', st.counts.pending + st.counts.processing), kpi('Processados', st.counts.completed, 'good'), kpi('Com erro', st.counts.error, st.counts.error ? 'bad' : ''),
+      kpi('Novos (7 dias)', st.totals7d.created, 'good'), kpi('Atualizados (7 dias)', st.totals7d.updated), kpi('Rejeitados (7 dias)', st.totals7d.rejected)),
+    h('div', { class: 'two-col' },
+      h('section', { class: 'panel' }, h('h2', {}, 'Linha do tempo'),
+        h('ul', { class: 'timeline' },
+          h('li', { class: 'in' }, h('strong', {}, 'Última pesquisa recebida: '), st.lastReceived ? `${dateTime(st.lastReceived)} (${ago(st.lastReceived)})` : 'nenhuma ainda'),
+          h('li', { class: 'in' }, h('strong', {}, 'Último processamento: '), st.lastProcessed ? `${dateTime(st.lastProcessed)} (${ago(st.lastProcessed)})` : '—'),
+          h('li', { class: 'in' }, h('strong', {}, 'Última verificação da fila: '), st.lastTick ? `${dateTime(st.lastTick)} (${ago(st.lastTick)})` : '—'),
+          h('li', { class: st.triggerInstalled ? 'in' : 'out' }, h('strong', {}, 'Próxima execução prevista: '), st.nextRun ? dateTime(st.nextRun) : (st.triggerInstalled ? 'em até 5 minutos' : 'gatilho não instalado')))),
+      h('section', { class: 'panel' }, h('h2', {}, 'Motivos de rejeição (7 dias)'),
+        st.reasons.length ? h('ul', { class: 'list dense' }, st.reasons.map((r) => h('li', { class: 'list-item' }, h('span', { class: 'grow small' }, r.reason), h('span', { class: 'status' }, String(r.count))))) :
+          empty('Nenhuma rejeição recente.'))),
+    h('section', { class: 'panel' }, h('h2', {}, 'Lotes recentes'),
+      st.batches.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+        h('thead', {}, h('tr', {}, ['Lote', 'Recebido', 'Status', 'Itens', 'Novos', 'Atual.', 'Rejeit.', 'Processado'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, st.batches.map((b) => h('tr', { title: b.error || (b.rejections || []).map((x) => `${x.name}: ${x.reason}`).join('\n') },
+          h('td', {}, b.batchId || '—', b.finalize ? ' ★' : ''), h('td', {}, dateTime(b.createdAt)),
+          h('td', {}, h('span', { class: `status status-${b.status === 'completed' ? 'active' : b.status === 'error' ? 'blocked' : 'pending'}` }, STATUS_TXT[b.status] || b.status)),
+          h('td', {}, b.items ?? '—'), h('td', {}, String(b.created)), h('td', {}, String(b.updated)), h('td', {}, String(b.rejected)),
+          h('td', {}, dateTime(b.processedAt))))))) : empty('Nenhum lote na aba Fila_Automacao ainda. A tarefa do ChatGPT das 9h vai criar os primeiros.'),
+      h('p', { class: 'muted small' }, '★ = lote finalizador (gera o relatório do dia). Passe o mouse sobre um lote para ver erros e rejeições.')));
+}
+
+/* ---------- Lojas sugeridas pelos usuários ---------- */
+async function storeSuggestionsTab(el, status = 'pending') {
+  const list = await api('admin.storeSuggestions', { status });
+  const filter = h('div', { class: 'chips' }, [['pending', 'Pendentes'], ['approved', 'Aprovadas'], ['rejected', 'Recusadas'], ['', 'Todas']]
+    .map(([v, l]) => h('button', { class: 'chip-btn' + (v === status ? ' active' : ''), onclick: () => storeSuggestionsTab(el, v) }, l)));
+  const review = (s, approve) => {
+    const m = modal(approve ? 'Aprovar loja' : 'Recusar loja', form(approve ? [
+      { name: 'name', label: 'Nome final da loja', value: s.name, required: true, max: 80 },
+      { name: 'note', label: 'Observação (opcional)', max: 500 }
+    ] : [{ name: 'note', label: 'Motivo', required: true, max: 500 }], {
+      submitLabel: approve ? 'Aprovar e monitorar' : 'Recusar',
+      onSubmit: async (d) => {
+        await api('admin.storeReview', Object.assign({ id: s.id, approve }, d)); m.close(); toast('Sugestão analisada', 'ok');
+        const meta = await api('meta'); Object.assign(state.meta, meta); storeSuggestionsTab(el, status);
+      }
+    }));
+  };
+  clear(el, filter, list.length ? h('ul', { class: 'list' }, list.map((s) => h('li', { class: 'list-item wrap' },
+    h('div', { class: 'grow' }, h('strong', {}, s.name), ' ', pill(s.status),
+      h('div', { class: 'muted small' }, [s.country, s.currency].filter(Boolean).join(' · '), ` · por @${s.username} em ${dateTime(s.createdAt)}`),
+      s.url ? h('a', { class: 'small', href: s.url, target: '_blank', rel: 'noopener noreferrer nofollow' }, s.url) : null,
+      s.notes ? h('div', { class: 'small' }, `“${s.notes}”`) : null),
+    s.status === 'pending' ? h('div', { class: 'row-actions' },
+      h('button', { class: 'btn btn-sm btn-primary', onclick: () => review(s, true) }, 'Aprovar'),
+      h('button', { class: 'btn btn-sm btn-danger', onclick: () => review(s, false) }, 'Recusar')) : null))) : empty('Nenhuma sugestão aqui.'));
 }
